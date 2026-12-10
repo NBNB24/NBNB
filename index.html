@@ -2208,7 +2208,7 @@ body {
 
         <div class="footer">
 
-            NBNB Basketball Record System (version 1.0 by Sins)_2026.09.03
+            NBNB Basketball Record System (version 1.0 by Sins)_2026.12.11
 
         </div>
 
@@ -3699,73 +3699,60 @@ async function startGame() {
     if (!requireAdminAccess()) return;
 
     try {
-
-        /* 경기 시작 직전에 Firebase의 최신 팀/선수 명단을 먼저 반영 */
-        await loadTeamData();
-
-        /* 현재 입력 내용 저장 */
-
-        await saveTeamData();
-
-
-        /* 팀 데이터 가져오기 */
-
-        const teams = getTeamsFromTable();
-
-
-        console.log("입력된 팀:", teams);
-
-
-        /* 최소 2팀 필요 */
-
-        if (teams.length < 2) {
-
-            alert(
-                "경기를 시작하려면 최소 2개 팀에 선수 이름을 입력해주세요."
-            );
-
-            return;
-
+        /*
+         * Firebase 최초 동기화가 네트워크 상태에 따라 응답하지 않으면
+         * 경기 시작 자체가 멈추는 문제를 방지한다.
+         * 이미 화면에 표시된 명단을 기준으로 진행하고, 동기화는 백그라운드에서 계속한다.
+         */
+        try {
+            await Promise.race([
+                loadTeamData(),
+                new Promise(function(resolve) {
+                    setTimeout(resolve, 2500);
+                })
+            ]);
+        } catch (syncError) {
+            console.warn("팀 데이터 동기화 대기 중 오류. 현재 화면의 명단으로 진행합니다.", syncError);
         }
 
+        /* 현재 화면의 명단을 우선 확보 */
+        const teams = getTeamsFromTable();
+        console.log("입력된 팀:", teams);
 
-        /* 메인 화면 숨기기 */
+        if (teams.length < 2) {
+            alert("경기를 시작하려면 최소 2개 팀에 선수 이름을 입력해주세요.");
+            return;
+        }
 
-        document.getElementById(
-            "mainScreen"
-        ).style.display = "none";
+        /* 저장은 별도로 시도하되 저장 응답 때문에 경기 시작이 멈추지 않도록 한다. */
+        try {
+            await Promise.race([
+                saveTeamData(),
+                new Promise(function(resolve) {
+                    setTimeout(resolve, 2500);
+                })
+            ]);
+        } catch (saveError) {
+            console.warn("팀 명단 저장 중 오류. 경기 기록표는 계속 생성합니다.", saveError);
+        }
 
+        const mainScreen = document.getElementById("mainScreen");
+        const teamScreen = document.getElementById("teamScreen");
+        const gameScreen = document.getElementById("gameScreen");
 
-        /* 팀 관리 화면 숨기기 */
-
-        document.getElementById(
-            "teamScreen"
-        ).style.display = "none";
-
-
-        /* 경기 화면 표시 */
-
-        document.getElementById(
-            "gameScreen"
-        ).style.display = "block";
-
-
-        /* 경기 생성 */
+        if (mainScreen) mainScreen.style.display = "none";
+        if (teamScreen) teamScreen.style.display = "none";
+        if (gameScreen) gameScreen.style.display = "block";
 
         createGames(teams);
 
-
     } catch (error) {
-
-        console.error(error);
-
+        console.error("경기 시작 오류:", error);
         alert(
             "경기 화면을 만드는 중 오류가 발생했습니다.\n\n" +
-            error.message
+            (error && error.message ? error.message : String(error))
         );
-
     }
-
 }
 
 /* =================================
