@@ -2208,7 +2208,7 @@ body {
 
         <div class="footer">
 
-            NBNB Basketball Record System (version 1.2 by Sins)_2026.12.11
+            NBNB Basketball Record System (version 1.3 by Sins)_2026.12.11
 
         </div>
 
@@ -6383,33 +6383,10 @@ function loadTeamDataFromLocalStorage() {
 
 let teamCellEditStartSnapshot = null;
 
-function normalizeTeamEditableCell(cell) {
-    if (!cell || !cell.isConnected) return;
-    /* contenteditable이 셀 이동 과정에서 남기는 별도 텍스트 노드/편집 이력을
-       정리해 다음 셀에 이전 한글 IME 조합 글자가 섞이지 않도록 한다. */
-    const value = (cell.innerText || "").replace(/\u200B/g, "").replace(/\r/g, "");
-    if (cell.textContent !== value) cell.textContent = value;
-}
-
-function resetTeamCellAfterExit(cell) {
-    if (!cell || !cell.matches || !cell.matches("#teamScreen .editable")) return;
-    const value = (cell.innerText || "").replace(/\u200B/g, "").replace(/\r/g, "");
-    cell.blur();
-    const selection = window.getSelection && window.getSelection();
-    if (selection) selection.removeAllRanges();
-
-    /* 편집 호스트를 잠깐 해제하면 Safari/Chromium의 contenteditable 실행취소
-       버퍼와 한글 IME 조합 상태가 다음 셀로 이어지는 현상을 끊을 수 있다. */
-    cell.setAttribute("data-team-editable-restore", "true");
-    cell.setAttribute("contenteditable", "false");
-    requestAnimationFrame(function() {
-        if (!cell.isConnected) return;
-        cell.textContent = value;
-        cell.setAttribute("contenteditable", cell.getAttribute("data-team-editable-restore") || "true");
-        cell.removeAttribute("data-team-editable-restore");
-    });
-}
-
+/* iPadOS 외장 키보드의 한글 IME 조합 중에는 contenteditable을
+   false/true로 바꾸거나 textContent를 다시 쓰면 직전 조합 글자가
+   다음 셀에 남거나 Backspace로 지워도 되살아날 수 있다.
+   따라서 셀 이동 과정에서는 편집 호스트와 DOM 텍스트를 강제로 초기화하지 않는다. */
 let activeTeamCompositionCell = null;
 document.addEventListener("compositionstart", function(event) {
     const cell = event.target.closest && event.target.closest("#teamScreen .editable");
@@ -6418,32 +6395,8 @@ document.addEventListener("compositionstart", function(event) {
 
 document.addEventListener("compositionend", function(event) {
     const cell = event.target.closest && event.target.closest("#teamScreen .editable");
-    if (!cell) return;
-    if (activeTeamCompositionCell === cell) activeTeamCompositionCell = null;
-    /* 조합 중 포커스가 이미 다른 셀로 이동한 경우에만 최종 문자열을 정리한다. */
-    requestAnimationFrame(function() {
-        if (document.activeElement !== cell) normalizeTeamEditableCell(cell);
-    });
+    if (cell && activeTeamCompositionCell === cell) activeTeamCompositionCell = null;
 }, true);
-
-/* 마우스/터치로 다른 셀을 누르는 순간 이전 편집 셀을 먼저 확정한다.
-   capture 단계에서 처리해 새 셀이 포커스를 받기 전에 IME 조합을 종료한다. */
-document.addEventListener("pointerdown", function(event) {
-    const nextCell = event.target.closest && event.target.closest("#teamScreen .editable");
-    const activeCell = document.activeElement;
-    if (!nextCell || !activeCell || activeCell === nextCell) return;
-    if (activeCell.matches && activeCell.matches("#teamScreen .editable")) {
-        resetTeamCellAfterExit(activeCell);
-    }
-}, true);
-
-document.addEventListener("focusout", function(event) {
-    const cell = event.target.closest && event.target.closest("#teamScreen .editable");
-    if (!cell) return;
-    requestAnimationFrame(function() {
-        if (document.activeElement !== cell) normalizeTeamEditableCell(cell);
-    });
-});
 
 document.addEventListener("focusin", function(event) {
     const cell = event.target.closest && event.target.closest("#teamScreen .editable");
@@ -6496,6 +6449,8 @@ document.addEventListener("input", function(event) {
 ================================= */
 document.addEventListener("keydown", function(event) {
     if (event.key !== "Enter") return;
+    /* 한글 조합 확정용 Enter는 셀 이동으로 가로채지 않는다. */
+    if (event.isComposing || event.keyCode === 229 || activeTeamCompositionCell) return;
 
     const teamScreen = document.getElementById("teamScreen");
     if (!teamScreen || teamScreen.style.display === "none") return;
@@ -6518,7 +6473,7 @@ document.addEventListener("keydown", function(event) {
     if (nextCell) {
         focusTeamCellAtEnd(nextCell);
     } else {
-        resetTeamCellAfterExit(cell);
+        cell.blur();
     }
 }, true);
 
@@ -6547,10 +6502,8 @@ function getAdjacentTeamCell(cell, key) {
 
 function focusTeamCellAtEnd(cell) {
     if (!cell) return;
-    const previousCell = document.activeElement;
-    if (previousCell && previousCell !== cell && previousCell.matches && previousCell.matches("#teamScreen .editable")) {
-        resetTeamCellAfterExit(previousCell);
-    }
+    /* 포커스 이동 시 이전 셀의 contenteditable/DOM을 재설정하지 않는다.
+       iPadOS 한글 IME가 조합 중인 글자를 잃거나 다음 셀로 넘기는 현상을 방지한다. */
     cell.focus();
     const selection = window.getSelection && window.getSelection();
     if (!selection) return;
@@ -6563,6 +6516,7 @@ function focusTeamCellAtEnd(cell) {
 }
 
 document.addEventListener("keydown", function(event) {
+    if (event.isComposing || event.keyCode === 229 || activeTeamCompositionCell) return;
     const teamScreen = document.getElementById("teamScreen");
     if (!teamScreen || teamScreen.style.display === "none") return;
 
