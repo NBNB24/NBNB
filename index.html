@@ -2208,7 +2208,7 @@ body {
 
         <div class="footer">
 
-            NBNB Basketball Record System (version 1.0 by Sins)_2026.12.11
+            NBNB Basketball Record System (version 1.1 by Sins)_2026.12.11
 
         </div>
 
@@ -4300,6 +4300,14 @@ function getAutoBonusPlayers(team) {
     return result;
 }
 
+function getGameGeneralRowCount(game) {
+    if (!game || !game.team1 || !game.team2) return 0;
+    const team1Count = Array.isArray(game.team1.players) ? game.team1.players.length : 0;
+    const team2Count = Array.isArray(game.team2.players) ? game.team2.players.length : 0;
+    // 양 팀의 일반 선수 행은 인원이 더 많은 팀을 기준으로 동일하게 표시합니다.
+    return Math.max(team1Count, team2Count);
+}
+
 function getGameBonusRowCount(game) {
     if (!game || !game.team1 || !game.team2) return 0;
     return Math.max(
@@ -5139,17 +5147,20 @@ function createPlayerPanel(
         return Number(item.number) === Number(gameNumber);
     });
     const generalPlayerCount = Array.isArray(team.players) ? team.players.length : 0;
+    const sharedGeneralRowCount = getGameGeneralRowCount(currentGame);
     const bonusRowCount = getGameBonusRowCount(currentGame);
     const bonusStartIndex = Math.max(9, generalPlayerCount);
 
-    for (let displayIndex = 0; displayIndex < generalPlayerCount + bonusRowCount; displayIndex++) {
-        const isBonusRow = displayIndex >= generalPlayerCount;
-        const bonusIndex = isBonusRow ? displayIndex - generalPlayerCount : -1;
+    // 일반 선수는 양 팀 중 인원이 많은 쪽의 행 수로 통일하고,
+    // 해당 팀에 선수가 없는 칸은 빈 일반 선수 행으로 표시합니다.
+    for (let displayIndex = 0; displayIndex < sharedGeneralRowCount + bonusRowCount; displayIndex++) {
+        const isBonusRow = displayIndex >= sharedGeneralRowCount;
+        const bonusIndex = isBonusRow ? displayIndex - sharedGeneralRowCount : -1;
         const index = isBonusRow ? bonusStartIndex + bonusIndex : displayIndex;
 
         const playerName = isBonusRow
             ? getBonusPlayerName(gameNumber, team.name, bonusIndex)
-            : (team.players[displayIndex] || "");
+            : (displayIndex < generalPlayerCount ? (team.players[displayIndex] || "") : "");
 
         const freeThrow =
             getSavedRecordValue(
