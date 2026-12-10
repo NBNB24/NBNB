@@ -1502,7 +1502,7 @@ body {
 
 
 /* =================================
-   연령점수 우대 실제 출전 선수 2줄
+   연령점수 우대 실제 출전 선수 행
 ================================= */
 
 .record-bonus-row td {
@@ -2476,7 +2476,7 @@ body {
                  선수 1
             ========================== -->
 
-            <tr>
+            <tr class="player-roster-row">
 
                 <td class="player-number locked">1</td>
 
@@ -2498,7 +2498,7 @@ body {
 
             <!-- 선수 2 -->
 
-            <tr>
+            <tr class="player-roster-row">
 
                 <td class="player-number locked">2</td>
 
@@ -2520,7 +2520,7 @@ body {
 
             <!-- 선수 3 -->
 
-            <tr>
+            <tr class="player-roster-row">
 
                 <td class="player-number locked">3</td>
 
@@ -2542,7 +2542,7 @@ body {
 
             <!-- 선수 4 -->
 
-            <tr>
+            <tr class="player-roster-row">
 
                 <td class="player-number locked">4</td>
 
@@ -2564,7 +2564,7 @@ body {
 
             <!-- 선수 5 -->
 
-            <tr>
+            <tr class="player-roster-row">
 
                 <td class="player-number locked">5</td>
 
@@ -2586,7 +2586,7 @@ body {
 
             <!-- 선수 6 -->
 
-            <tr>
+            <tr class="player-roster-row">
 
                 <td class="player-number locked">6</td>
 
@@ -2608,7 +2608,7 @@ body {
 
             <!-- 선수 7 -->
 
-            <tr>
+            <tr class="player-roster-row">
 
                 <td class="player-number locked">7</td>
 
@@ -2630,7 +2630,7 @@ body {
 
             <!-- 선수 8 -->
 
-            <tr>
+            <tr class="player-roster-row">
 
                 <td class="player-number locked">8</td>
 
@@ -2652,7 +2652,7 @@ body {
 
             <!-- 선수 9 -->
 
-            <tr>
+            <tr class="player-roster-row">
 
                 <td class="player-number locked">9</td>
 
@@ -2726,7 +2726,7 @@ body {
      부상자
 ========================== -->
 
-<tr>
+<tr class="injury-row">
 
     <th
         rowspan="2"
@@ -2752,7 +2752,7 @@ body {
 </tr>
 
 
-<tr>
+<tr class="injury-row">
 
     <!-- 2번째 줄 : 9칸 -->
 
@@ -2774,7 +2774,7 @@ body {
                  인원수
             ========================== -->
 
-<tr>
+<tr class="team-count-row">
 
     <th
         rowspan="2"
@@ -2795,7 +2795,7 @@ body {
 
 </tr>
 
-<tr>
+<tr class="team-total-row">
   <td colspan="3" class="editable count-cell locked" contenteditable="false"></td>
   <td colspan="3" class="editable count-cell locked" contenteditable="false"></td>
   <td colspan="3" class="editable count-cell locked" contenteditable="false"></td>
@@ -3030,29 +3030,55 @@ function historyCell(value) {
     return escapeHtml(value == null ? "" : String(value));
 }
 
-function getHistoryPlayerName(record, game, teamName, playerIndex) {
+function getHistoryBonusStartIndex(game, teamName) {
     const team = game.team1.name === teamName ? game.team1 : game.team2;
+    const playerCount = Array.isArray(team.players) ? team.players.length : 0;
+    return Math.max(9, playerCount);
+}
 
-    // 일반 선수 행
-    if (playerIndex < 9) {
-        return team.players[playerIndex] || "";
+function getHistoryBonusRowCount(record, game) {
+    // 저장 당시 대상자 명단이 있으면 그 명단을 우선 사용하고,
+    // 구버전 기록처럼 저장값이 없으면 현재 연령점수 대상자 명단을 사용합니다.
+    const savedAgePlayers = record && record.data && Array.isArray(record.data.ageScorePlayers)
+        ? record.data.ageScorePlayers.map(function(name) { return String(name || "").trim(); }).filter(Boolean)
+        : getAgeScorePlayers().map(function(name) { return String(name || "").trim(); }).filter(Boolean);
+
+    function countFor(team) {
+        const seen = Object.create(null);
+        return (Array.isArray(team.players) ? team.players : []).reduce(function(count, player) {
+            const name = String(player || "").trim();
+            if (name && savedAgePlayers.includes(name) && !seen[name]) {
+                seen[name] = true;
+                return count + 1;
+            }
+            return count;
+        }, 0);
     }
 
-    // 연령점수 행은 저장된 이름을 최우선으로 사용합니다.
-    const bonusIndex = playerIndex - 9;
+    // 양 팀 중 연령점수 대상자가 더 많은 팀의 인원수만큼 행을 맞춥니다.
+    // 양 팀 모두 대상자가 없으면 0을 반환해 연령점수 행을 표시하지 않습니다.
+    return Math.max(countFor(game.team1), countFor(game.team2));
+}
+
+function getHistoryPlayerName(record, game, teamName, playerIndex) {
+    const team = game.team1.name === teamName ? game.team1 : game.team2;
+    const players = Array.isArray(team.players) ? team.players : [];
+    const bonusStartIndex = Math.max(9, players.length);
+
+    if (playerIndex < players.length) return players[playerIndex] || "";
+    if (playerIndex < bonusStartIndex) return "";
+
+    const bonusIndex = playerIndex - bonusStartIndex;
     const key = getBonusPlayerKey(game.number, teamName, bonusIndex);
     const savedBonus = record.data.gameBonusPlayerData && record.data.gameBonusPlayerData[key];
     if (savedBonus !== undefined && String(savedBonus).trim() !== "") {
         return String(savedBonus).trim();
     }
 
-    // 예전 저장 데이터에서 이름이 저장되지 않은 경우에도
-    // 팀 명단 중 연령점수 대상자를 순서대로 찾아 연결합니다.
-    // 현재 경기 화면의 연령점수 대상자 명단을 이용해 9/10번 행을 복원합니다.
     const agePlayers = Array.isArray(record.data.ageScorePlayers)
-        ? record.data.ageScorePlayers.map(function(name) { return String(name || '').trim(); })
+        ? record.data.ageScorePlayers.map(function(name) { return String(name || "").trim(); })
         : getAgeScorePlayers();
-    const eligible = team.players.filter(function(name) {
+    const eligible = players.filter(function(name) {
         return name && agePlayers.includes(String(name).trim());
     });
     return eligible[bonusIndex] || "";
@@ -3065,10 +3091,11 @@ function calculateHistoryRow(record, game, quarterNumber, teamName, playerIndex)
     const row = rows && rows[playerIndex] ? rows[playerIndex] : {};
     const name = getHistoryPlayerName(record, game, teamName, playerIndex);
 
-    // 실제 경기 기록과 동일하게, 연령점수 기록지(맨 아래 2줄)에
+    // 실제 경기 기록과 동일하게, 일반 선수 명단 아래 연령점수 행에
     // 연령점수 대상 선수가 입력된 경우에만 2/3점슛에 +1점을 적용합니다.
     let bonus = 0;
-    if (playerIndex >= 9 && name) {
+    const bonusStartIndex = getHistoryBonusStartIndex(game, teamName);
+    if (playerIndex >= bonusStartIndex && name) {
         const agePlayers = Array.isArray(data.ageScorePlayers)
             ? data.ageScorePlayers
             : null;
@@ -3107,21 +3134,30 @@ function calculateHistoryRow(record, game, quarterNumber, teamName, playerIndex)
 
 /*
  * 경기기록 > 보기용 선수 합산
- * 일반 선수 행(0~8)과 연령점수 행(9~10)에 같은 이름이 있으면
+ * 일반 선수 행과 연령점수 행에 같은 이름이 있으면
  * 한 명으로 합칩니다.
  */
 function getMergedHistoryRows(record, game, quarterNumber, teamName) {
     const merged = [];
     const nameToIndex = Object.create(null);
 
-    for (let i = 0; i < 11; i++) {
+    const team = game.team1.name === teamName ? game.team1 : game.team2;
+    const generalCount = Array.isArray(team.players) ? team.players.length : 0;
+    const bonusStartIndex = Math.max(9, generalCount);
+    const bonusCount = getHistoryBonusRowCount(record, game);
+    const playerIndices = [];
+
+    for (let i = 0; i < generalCount; i++) playerIndices.push(i);
+    for (let i = 0; i < bonusCount; i++) playerIndices.push(bonusStartIndex + i);
+
+    playerIndices.forEach(function(i) {
         const row = calculateHistoryRow(record, game, quarterNumber, teamName, i);
         const name = String(row.name || '').trim();
 
         if (!name) {
             // 빈 행은 기존 기록지와 동일하게 표시
             merged.push(row);
-            continue;
+            return;
         }
 
         if (nameToIndex[name] !== undefined) {
@@ -3141,7 +3177,7 @@ function getMergedHistoryRows(record, game, quarterNumber, teamName) {
             nameToIndex[name] = merged.length;
             merged.push(row);
         }
-    }
+    });
 
     return merged;
 }
@@ -3802,181 +3838,87 @@ function getGameTeamQuarterDisplayName(team) {
 
 }
 
-function getTeamsFromTable() {
 
+/* =================================
+   선수 명단 행 자동 확장
+================================= */
+function appendTeamPlayerRow() {
+    const table = document.querySelector("#teamScreen .team-table");
+    if (!table) return null;
 
-    const rows = document.querySelectorAll(
-        ".team-table tr"
-    );
+    const rows = table.querySelectorAll("tr.player-roster-row");
+    const row = document.createElement("tr");
+    row.className = "player-roster-row";
 
+    const numberCell = document.createElement("td");
+    numberCell.className = "player-number locked";
+    numberCell.textContent = rows.length + 1;
+    row.appendChild(numberCell);
 
-    const teamData = {
-
-        A: [],
-        B: [],
-        C: []
-
-    };
-
-
-    /*
-       선수 행
-
-       현재 표 구조:
-
-       0 = 팀 이름
-       1 = 주장 / 부주장
-       2 = 포지션
-       3 ~ 11 = 선수 1 ~ 9
-    */
-
-    for (
-        let rowIndex = 3;
-        rowIndex <= 11;
-        rowIndex++
-    ) {
-
-
-        const row = rows[rowIndex];
-
-
-        if (!row) {
-
-            continue;
-
-        }
-
-
-        const cells = row.querySelectorAll(
-            "td"
-        );
-
-
-        /*
-           현재 선수 행 구조
-
-           0 = 번호
-
-           1~3 = A팀
-           4~6 = B팀
-           7~9 = C팀
-        */
-
-
-        /* =========================
-           A팀
-        ========================= */
-
-        for (
-            let i = 1;
-            i <= 3;
-            i++
-        ) {
-
-            const name =
-                cells[i]
-                    ?.innerText
-                    .trim();
-
-
-            if (name) {
-
-                teamData.A.push(name);
-
-            }
-
-        }
-
-
-
-        /* =========================
-           B팀
-        ========================= */
-
-        for (
-            let i = 4;
-            i <= 6;
-            i++
-        ) {
-
-            const name =
-                cells[i]
-                    ?.innerText
-                    .trim();
-
-
-            if (name) {
-
-                teamData.B.push(name);
-
-            }
-
-        }
-
-
-
-        /* =========================
-           C팀
-        ========================= */
-
-        for (
-            let i = 7;
-            i <= 9;
-            i++
-        ) {
-
-            const name =
-                cells[i]
-                    ?.innerText
-                    .trim();
-
-
-            if (name) {
-
-                teamData.C.push(name);
-
-            }
-
-        }
-
-
+    for (let i = 0; i < 9; i++) {
+        const cell = document.createElement("td");
+        cell.className = "editable";
+        cell.contentEditable = "true";
+        row.appendChild(cell);
     }
 
+    const insertBefore = table.querySelector("tr.trade-row") ||
+        table.querySelector("tr.injury-row") ||
+        table.querySelector("tr.team-count-row");
 
+    if (insertBefore) table.insertBefore(row, insertBefore);
+    else table.appendChild(row);
 
-    /* 실제 선수가 있는 팀만 반환 */
-
-    const activeTeams = [];
-
-
-    ["A", "B", "C"].forEach(
-        function(teamName) {
-
-
-            if (
-                teamData[teamName].length > 0
-            ) {
-
-                activeTeams.push({
-
-                    name: teamName,
-
-                    players:
-                        teamData[teamName]
-
-                });
-
-            }
-
-
-        }
-    );
-
-
-    return activeTeams;
-
+    return row;
 }
 
+function ensureTeamPlayerRowCount(requiredCount) {
+    const table = document.querySelector("#teamScreen .team-table");
+    if (!table) return;
+
+    let currentCount = table.querySelectorAll("tr.player-roster-row").length;
+    const targetCount = Math.max(9, Number(requiredCount) || 0);
+
+    while (currentCount < targetCount) {
+        appendTeamPlayerRow();
+        currentCount++;
+    }
+}
+
+function ensureTeamPlayerRowsForData(data) {
+    if (!Array.isArray(data)) return;
+
+    const table = document.querySelector("#teamScreen .team-table");
+    if (!table) return;
+
+    let currentEditableCount = table.querySelectorAll(".editable").length;
+    while (currentEditableCount < data.length) {
+        appendTeamPlayerRow();
+        currentEditableCount += 9;
+    }
+}
+
+function getTeamsFromTable() {
+    const teamData = { A: [], B: [], C: [] };
+    const playerRows = document.querySelectorAll(".team-table tr.player-roster-row");
+
+    playerRows.forEach(function(row) {
+        const cells = row.querySelectorAll("td");
+        for (let column = 1; column <= 9; column++) {
+            const name = cells[column] ? cells[column].innerText.trim() : "";
+            if (!name) continue;
+            if (column <= 3) teamData.A.push(name);
+            else if (column <= 6) teamData.B.push(name);
+            else teamData.C.push(name);
+        }
+    });
+
+    return ["A", "B", "C"].filter(function(teamName) {
+        return teamData[teamName].length > 0;
+    }).map(function(teamName) {
+        return { name: teamName, players: teamData[teamName] };
+    });
+}
 
 
 /* =================================
@@ -4331,7 +4273,7 @@ window.gameRecordData = window.gameRecordData || {};
 /* =================================
    연령점수 우대 적용 선수
    - 팀 명단의 기존 선수 행에는 우대점수 적용 안 함
-   - 기록지 맨 아래 추가 2줄에 입력한 선수만 우대점수 적용 가능
+   - 일반 선수 명단 아래에 대상자 수만큼 행을 생성
 ================================= */
 
 window.gameBonusPlayerData =
@@ -4358,36 +4300,25 @@ function getBonusPlayerKey(
 
 
 function getAutoBonusPlayers(team) {
-
-    const agePlayers =
-        getAgeScorePlayers();
-
+    const agePlayers = getAgeScorePlayers();
     const result = [];
 
-    team.players.forEach(
-        function(player) {
-
-            if (
-                agePlayers.includes(player) &&
-                !result.includes(player) &&
-                result.length < 2
-            ) {
-
-                result.push(player);
-
-            }
-
+    (Array.isArray(team && team.players) ? team.players : []).forEach(function(player) {
+        const name = String(player || "").trim();
+        if (name && agePlayers.includes(name) && !result.includes(name)) {
+            result.push(name);
         }
-    );
-
-    while (result.length < 2) {
-
-        result.push("");
-
-    }
+    });
 
     return result;
+}
 
+function getGameBonusRowCount(game) {
+    if (!game || !game.team1 || !game.team2) return 0;
+    return Math.max(
+        getAutoBonusPlayers(game.team1).length,
+        getAutoBonusPlayers(game.team2).length
+    );
 }
 
 
@@ -4521,7 +4452,7 @@ function saveBonusPlayerName(input) {
 
     /*
        이름이 연령점수 대상자인 경우에만
-       해당 아래 2줄에 +1점 적용
+       해당 연령점수 행에 +1점 적용
     */
 
     document.querySelectorAll(
@@ -4688,26 +4619,28 @@ function getTeamQuarterScore(gameNumber, quarterNumber, teamName) {
 
 
             /*
-               0~8 : 기존 팀 명단 선수
-                      연령점수 대상자여도 +1 적용 안 함
-
-               9~10 : 기록지 맨 아래 추가 2줄
-                       연령점수 대상자일 때만 +1 적용
+               일반 선수 행에는 연령점수 추가점을 적용하지 않고,
+               일반 선수 수 다음에 배치된 연령점수 행에만 적용합니다.
             */
+            const currentGame = (window.nbnbGames || []).find(function(item) {
+                return Number(item.number) === Number(gameNumber);
+            });
+            const currentTeam = currentGame
+                ? (currentGame.team1.name === teamName ? currentGame.team1 : currentGame.team2)
+                : null;
+            const bonusStartIndex = Math.max(
+                9,
+                currentTeam && Array.isArray(currentTeam.players) ? currentTeam.players.length : 0
+            );
 
             let ageBonus = 0;
 
-
-            if (
-                playerIndex >= 9
-            ) {
-
-                const bonusName =
-                    getBonusPlayerName(
-                        gameNumber,
-                        teamName,
-                        playerIndex - 9
-                    );
+            if (playerIndex >= bonusStartIndex) {
+                const bonusName = getBonusPlayerName(
+                    gameNumber,
+                    teamName,
+                    playerIndex - bonusStartIndex
+                );
 
 
                 if (
@@ -5215,33 +5148,21 @@ function createPlayerPanel(
 
     let playerRows = "";
 
+    const currentGame = (window.nbnbGames || []).find(function(item) {
+        return Number(item.number) === Number(gameNumber);
+    });
+    const generalPlayerCount = Array.isArray(team.players) ? team.players.length : 0;
+    const bonusRowCount = getGameBonusRowCount(currentGame);
+    const bonusStartIndex = Math.max(9, generalPlayerCount);
 
-    for (
-        let index = 0;
-        index < 11;
-        index++
-    ) {
+    for (let displayIndex = 0; displayIndex < generalPlayerCount + bonusRowCount; displayIndex++) {
+        const isBonusRow = displayIndex >= generalPlayerCount;
+        const bonusIndex = isBonusRow ? displayIndex - generalPlayerCount : -1;
+        const index = isBonusRow ? bonusStartIndex + bonusIndex : displayIndex;
 
-
-        const isBonusRow =
-            index >= 9;
-
-
-        const bonusIndex =
-            index - 9;
-
-
-        const playerName =
-            isBonusRow
-                ? getBonusPlayerName(
-                    gameNumber,
-                    team.name,
-                    bonusIndex
-                )
-                : (
-                    team.players[index] || ""
-                );
-
+        const playerName = isBonusRow
+            ? getBonusPlayerName(gameNumber, team.name, bonusIndex)
+            : (team.players[displayIndex] || "");
 
         const freeThrow =
             getSavedRecordValue(
@@ -5271,7 +5192,7 @@ function createPlayerPanel(
            기존 팀 명단 선수는
            연령점수 대상자여도 우대점수 적용 안 함.
 
-           아래 추가 2줄만
+           아래 연령점수 행만
            연령점수 대상자일 경우 +1점 적용.
         */
 
@@ -6268,42 +6189,28 @@ function closeSettingsDialog() {
    - 트레이드는 제외
 ================================= */
 function updateTeamCounts() {
+    const table = document.querySelector(".team-table");
+    if (!table) return;
 
-    const rows = Array.from(document.querySelectorAll(".team-table tr"));
-
-    if (rows.length < 18) return;
-
-    /* 현재 표 구조
-       0 팀 이름 / 1 주장 / 2 포지션
-       3~11 선수 1~9
-       12~13 트레이드 (계산 제외)
-       14~15 부상자
-       16~17 인원수
-    */
-    const playerRows = rows.slice(3, 12);
-    const injuryRows = rows.slice(14, 16);
-    const countRow = rows[16];
-    const totalRow = rows[17];
-
+    const playerRows = Array.from(table.querySelectorAll("tr.player-roster-row"));
+    const injuryRows = Array.from(table.querySelectorAll("tr.injury-row"));
+    const countRow = table.querySelector("tr.team-count-row");
+    const totalRow = table.querySelector("tr.team-total-row");
     if (!countRow || !totalRow) return;
 
     const countCells = countRow.querySelectorAll("td");
     const totalCells = totalRow.querySelectorAll("td");
-
     const positionCounts = [];
 
     for (let column = 0; column < 9; column++) {
-
         let count = 0;
 
-        /* 선수 1~9 */
         playerRows.forEach(function(row) {
             const cells = row.querySelectorAll("td");
-            const cell = cells[column + 1]; /* 0번은 선수 번호 */
+            const cell = cells[column + 1];
             if (cell && cell.innerText.trim()) count++;
         });
 
-        /* 부상자 2줄 */
         injuryRows.forEach(function(row) {
             const cells = row.querySelectorAll("td");
             const cell = cells[column];
@@ -6311,23 +6218,13 @@ function updateTeamCounts() {
         });
 
         positionCounts[column] = count;
-
-        if (countCells[column]) {
-            countCells[column].innerText = count;
-        }
+        if (countCells[column]) countCells[column].innerText = count;
     }
 
-    /* A / B / C팀 총 인원 = 가드 + 포워드 + 센터 */
     for (let team = 0; team < 3; team++) {
         const start = team * 3;
-        const total =
-            positionCounts[start] +
-            positionCounts[start + 1] +
-            positionCounts[start + 2];
-
-        if (totalCells[team]) {
-            totalCells[team].innerText = total;
-        }
+        const total = positionCounts[start] + positionCounts[start + 1] + positionCounts[start + 2];
+        if (totalCells[team]) totalCells[team].innerText = total;
     }
 }
 
@@ -6430,6 +6327,7 @@ function loadTeamData() {
                     return;
                 }
 
+                ensureTeamPlayerRowsForData(firebaseData);
                 isApplyingRemoteTeamData = true;
                 const cells = document.querySelectorAll(".editable");
                 cells.forEach(function(cell, index) {
@@ -6465,6 +6363,7 @@ function loadTeamDataFromLocalStorage() {
 
     try {
         const data = JSON.parse(savedData);
+        ensureTeamPlayerRowsForData(data);
         const cells = document.querySelectorAll(".editable");
 
         isApplyingRemoteTeamData = true;
@@ -6507,6 +6406,19 @@ document.addEventListener("input", function(event) {
             }
         }
         markTeamDataChanged();
+        updateTeamCounts();
+    }
+});
+
+/* 선수 명단 마지막 행에 입력하면 다음 행을 자동으로 추가 */
+document.addEventListener("input", function(event) {
+    const cell = event.target.closest && event.target.closest("#teamScreen .player-roster-row .editable");
+    if (!cell) return;
+
+    const row = cell.closest("tr");
+    const rows = Array.from(document.querySelectorAll("#teamScreen .team-table tr.player-roster-row"));
+    if (rows[rows.length - 1] === row && cell.innerText.trim()) {
+        appendTeamPlayerRow();
         updateTeamCounts();
     }
 });
@@ -6581,6 +6493,7 @@ function pushTeamCellHistory() {
 
 function applyTeamCellSnapshot(snapshot) {
     if (!Array.isArray(snapshot)) return;
+    ensureTeamPlayerRowsForData(snapshot);
 
     /* 실행 취소 / 다시 실행은 사용자가 셀을 클릭한 것이 아니므로
        내용만 바꾸고 편집 포커스(커서)는 완전히 제거 */
@@ -6891,6 +6804,14 @@ document.addEventListener("paste", function(event) {
 
     const text = event.clipboardData.getData("text/plain").replace(/\r/g, "");
     const rows = text.split("\n").map(function(row) { return row.split("\t"); });
+
+    const rosterRow = startCell.closest && startCell.closest("tr.player-roster-row");
+    if (rosterRow) {
+        const rosterRows = Array.from(document.querySelectorAll("#teamScreen .team-table tr.player-roster-row"));
+        const rosterIndex = rosterRows.indexOf(rosterRow);
+        if (rosterIndex >= 0) ensureTeamPlayerRowCount(rosterIndex + rows.length);
+    }
+
     const start = getCellPosition(startCell);
     if (!start) return;
 
@@ -7024,7 +6945,7 @@ function refreshAllAgeBonusScores() {
 }
 
 
-/* 연령우대 명단 변경 시 9·10번 자동 선수 갱신 */
+/* 연령우대 명단 변경 시 대상자 수에 맞춰 연령점수 행 갱신 */
 document.addEventListener(
     "input",
     function(event) {
