@@ -2208,7 +2208,7 @@ body {
 
         <div class="footer">
 
-            NBNB Basketball Record System (version 1.1 by Sins)_2026.12.11
+            NBNB Basketball Record System (version 1.0 by Sins)_2026.12.11
 
         </div>
 
@@ -6384,9 +6384,19 @@ function loadTeamDataFromLocalStorage() {
 let teamCellEditStartSnapshot = null;
 
 document.addEventListener("focusin", function(event) {
-    if (event.target.classList.contains("editable")) {
-        teamCellEditStartSnapshot = getTeamCellSnapshot();
+    const cell = event.target.closest && event.target.closest("#teamScreen .editable");
+    if (!cell) return;
+
+    /* 다른 셀에서 사용하던 브라우저 텍스트 캐럿/선택 범위가
+       새 셀에 남아 마지막 글자가 중복 입력되는 현상을 방지한다. */
+    const selection = window.getSelection && window.getSelection();
+    if (selection && selection.rangeCount) {
+        const anchorInside = selection.anchorNode && cell.contains(selection.anchorNode);
+        const focusInside = selection.focusNode && cell.contains(selection.focusNode);
+        if (!anchorInside || !focusInside) selection.removeAllRanges();
     }
+
+    teamCellEditStartSnapshot = getTeamCellSnapshot();
 });
 
 document.addEventListener("input", function(event) {
@@ -6442,6 +6452,9 @@ document.addEventListener("keydown", function(event) {
     const nextRow = position.matrix[position.row + 1];
     const nextCell = nextRow && nextRow[position.col];
 
+    keyboardSelectionAnchorCell = null;
+    keyboardSelectionFocusCell = null;
+    clearTeamCellSelection();
     cell.blur();
     if (nextCell) {
         nextCell.focus();
@@ -6454,6 +6467,85 @@ document.addEventListener("keydown", function(event) {
             selection.addRange(range);
         }
     }
+}, true);
+
+/* =================================
+   팀/선수 관리: Ctrl+방향키 셀 이동 / Ctrl+Shift+방향키 범위 선택
+================================= */
+let keyboardSelectionAnchorCell = null;
+let keyboardSelectionFocusCell = null;
+
+function getAdjacentTeamCell(cell, key) {
+    const position = getCellPosition(cell);
+    if (!position) return null;
+
+    let row = position.row;
+    let col = position.col;
+    const matrix = position.matrix;
+
+    if (key === "ArrowRight") col++;
+    else if (key === "ArrowLeft") col--;
+    else if (key === "ArrowDown") row++;
+    else if (key === "ArrowUp") row--;
+    else return null;
+
+    return matrix[row] && matrix[row][col] ? matrix[row][col] : null;
+}
+
+function focusTeamCellAtEnd(cell) {
+    if (!cell) return;
+    cell.focus();
+    const selection = window.getSelection && window.getSelection();
+    if (!selection) return;
+
+    const range = document.createRange();
+    range.selectNodeContents(cell);
+    range.collapse(false);
+    selection.removeAllRanges();
+    selection.addRange(range);
+}
+
+document.addEventListener("keydown", function(event) {
+    const teamScreen = document.getElementById("teamScreen");
+    if (!teamScreen || teamScreen.style.display === "none") return;
+
+    const cell = event.target.closest && event.target.closest("#teamScreen .editable");
+    if (!cell) return;
+
+    const isControl = event.ctrlKey || event.metaKey;
+    const isArrow = ["ArrowRight", "ArrowLeft", "ArrowDown", "ArrowUp"].includes(event.key);
+    if (!isControl || !isArrow) return;
+
+    event.preventDefault();
+    event.stopPropagation();
+
+    if (event.shiftKey) {
+        /* 첫 Ctrl+Shift+방향키에서는 현재 셀을 기준점으로 고정한다.
+           이후 방향키는 마지막 도착 셀을 기준으로 확장하므로
+           오른쪽 1칸 후 아래 1칸이면 2행×2열이 선택된다. */
+        if (!keyboardSelectionAnchorCell) {
+            keyboardSelectionAnchorCell = cell;
+            keyboardSelectionFocusCell = cell;
+        }
+
+        const currentFocus = keyboardSelectionFocusCell || cell;
+        const nextCell = getAdjacentTeamCell(currentFocus, event.key);
+        if (!nextCell) return;
+
+        keyboardSelectionFocusCell = nextCell;
+        selectTeamCellRange(keyboardSelectionAnchorCell, keyboardSelectionFocusCell);
+        focusTeamCellAtEnd(nextCell);
+        return;
+    }
+
+    /* Ctrl+방향키는 선택 범위를 해제하고 인접 셀로 이동 */
+    const nextCell = getAdjacentTeamCell(cell, event.key);
+    if (!nextCell) return;
+
+    keyboardSelectionAnchorCell = null;
+    keyboardSelectionFocusCell = null;
+    clearTeamCellSelection();
+    focusTeamCellAtEnd(nextCell);
 }, true);
 
 /* =================================
@@ -6684,9 +6776,16 @@ document.addEventListener("pointerdown", function(event) {
     const cell = event.target.closest && event.target.closest("#teamScreen .editable");
     if (!cell) return;
 
-    /* Ctrl(Windows) 또는 Cmd(Mac)를 누르지 않은 일반 클릭은
-       기존처럼 셀 편집만 가능하게 하고 다중 선택은 시작하지 않음 */
+    /* 일반 클릭으로 다른 셀에 진입할 때 이전 셀의 텍스트 선택/캐럿을 제거한다. */
     if (!(event.ctrlKey || event.metaKey)) {
+        keyboardSelectionAnchorCell = null;
+        keyboardSelectionFocusCell = null;
+        const selection = window.getSelection && window.getSelection();
+        if (selection && selection.rangeCount) {
+            const anchorInside = selection.anchorNode && cell.contains(selection.anchorNode);
+            const focusInside = selection.focusNode && cell.contains(selection.focusNode);
+            if (!anchorInside || !focusInside) selection.removeAllRanges();
+        }
         clearTeamCellSelection();
         selectionAnchorCell = null;
         selectionPointerId = null;
@@ -6697,6 +6796,8 @@ document.addEventListener("pointerdown", function(event) {
     /* Ctrl/Cmd + 드래그 선택은 기본 텍스트 드래그를 막음 */
     event.preventDefault();
 
+    keyboardSelectionAnchorCell = null;
+    keyboardSelectionFocusCell = null;
     selectionAnchorCell = cell;
     selectionDragging = false;
     selectionPointerId = event.pointerId;
