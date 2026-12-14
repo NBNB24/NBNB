@@ -2325,7 +2325,7 @@ body {
 
         <div class="footer">
 
-            NBNB Basketball Record System (version 2.0 by Sins)_2026.12.11
+            NBNB Basketball Record System (version 2.0 by Sins)_2026.12.15
 
         </div>
 
@@ -3951,7 +3951,7 @@ function renderMemberDirectoryRows() {
     const table = document.getElementById("memberDirectoryTable");
     if (table) table.classList.toggle("member-directory-editing", memberDirectoryEditMode);
     const categoryHeader = document.getElementById("memberDirectoryCategoryHeader");
-    if (categoryHeader) categoryHeader.colSpan = 3;
+    if (categoryHeader) categoryHeader.colSpan = memberDirectoryEditMode ? 3 : 2;
     body.innerHTML = memberDirectoryRows.map((r, i) => {
         const categoryIndex = r.type ? memberDirectoryRows.slice(0, i + 1).filter(x => x.type === r.type).length : "";
         const opts = ["", "명예회원", "운영진", "정회원"].map(v => `<option value="${v}" ${r.type === v ? "selected" : ""}>${v || "선택"}</option>`).join("");
