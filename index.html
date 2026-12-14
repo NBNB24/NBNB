@@ -2157,6 +2157,24 @@ body {
 .member-directory-bottom input{min-width:0;flex:1;border:1px solid #cbd2df;border-radius:5px;padding:6px;background:#fff;text-align:center;}
 @media(max-width:700px){#memberDirectoryModal{padding:4px}.member-directory-heading{font-size:18px}.member-directory-summary-grid{grid-template-columns:repeat(7,minmax(105px,1fr));overflow-x:auto}.member-directory-summary{overflow-x:auto}.member-directory-bottom{grid-template-columns:1fr}}
 
+
+/* 종합기록 */
+.comprehensive-record-overlay{position:fixed;inset:0;z-index:10050;background:rgba(0,0,0,.68);display:flex;align-items:center;justify-content:center;padding:12px;}
+.comprehensive-record-panel{width:min(98vw,1600px);height:min(94vh,900px);background:#fff;border-radius:12px;display:flex;flex-direction:column;overflow:hidden;color:#172033;}
+.comprehensive-record-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;border-bottom:1px solid #d9dee8;flex-shrink:0;}
+.comprehensive-record-toolbar h2{font-size:20px;margin:0;font-weight:800;}
+.comprehensive-record-toolbar-actions{display:flex;align-items:center;gap:8px;}
+.comprehensive-record-toolbar-actions select,.comprehensive-record-toolbar-actions button{height:36px;border:1px solid #cbd2df;border-radius:7px;padding:0 12px;background:#fff;color:#172033;font-size:14px;font-weight:700;}
+.comprehensive-record-toolbar-actions button{background:#263445;color:#fff;border:0;cursor:pointer;}
+.comprehensive-record-table-wrap{overflow:auto;flex:1;padding:10px;}
+.comprehensive-record-table{border-collapse:collapse;width:100%;min-width:1200px;font-size:12px;white-space:nowrap;}
+.comprehensive-record-table th,.comprehensive-record-table td{border:1px solid #cbd2df;padding:7px 8px;text-align:center;height:34px;}
+.comprehensive-record-table thead th{position:sticky;top:0;z-index:2;background:#e9eef5;font-weight:800;}
+.comprehensive-record-table tbody tr:nth-child(even){background:#f7f9fc;}
+.comprehensive-record-table td.member-name{font-weight:800;}
+.comprehensive-record-message{padding:8px 14px;color:#667085;text-align:center;font-size:13px;flex-shrink:0;}
+@media(max-width:700px){.comprehensive-record-overlay{padding:3px}.comprehensive-record-panel{width:100%;height:98vh;border-radius:7px}.comprehensive-record-toolbar{padding:9px}.comprehensive-record-toolbar h2{font-size:17px}.comprehensive-record-toolbar-actions select,.comprehensive-record-toolbar-actions button{height:34px;padding:0 8px;font-size:13px}}
+
 </style>
 
 <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
@@ -2286,7 +2304,7 @@ body {
 
         <div class="footer">
 
-            NBNB Basketball Record System (version 1.7.1 by Sins)_2026.12.15
+            NBNB Basketball Record System (version 1.3 by Sins)_2026.12.11
 
         </div>
 
@@ -3066,15 +3084,24 @@ body {
     </div>
 </div>
 
-<!-- 종합기록 안내 -->
-<div id="comprehensiveRecordModal" class="game-save-modal" style="display:none;">
-    <div class="game-save-dialog" role="dialog" aria-modal="true" aria-labelledby="comprehensiveRecordTitle">
-        <h3 id="comprehensiveRecordTitle">종합기록</h3>
-        <div class="game-save-success-message">현재 준비중입니다.<br>빠른 시일 내 업데이트하겠습니다.</div>
-        <div class="game-save-dialog-actions">
-            <button type="button" class="game-save-confirm" onclick="closeComprehensiveRecordDialog()">닫기</button>
-        </div>
+<!-- 종합기록 -->
+<div id="comprehensiveRecordModal" class="comprehensive-record-overlay" style="display:none;">
+  <section class="comprehensive-record-panel" role="dialog" aria-modal="true" aria-labelledby="comprehensiveRecordTitle">
+    <div class="comprehensive-record-toolbar">
+      <h2 id="comprehensiveRecordTitle">종합기록</h2>
+      <div class="comprehensive-record-toolbar-actions">
+        <select id="comprehensiveRecordYearSelect" aria-label="종합기록 년도 선택"></select>
+        <button type="button" onclick="closeComprehensiveRecordDialog()">닫기</button>
+      </div>
     </div>
+    <div class="comprehensive-record-table-wrap">
+      <table class="comprehensive-record-table">
+        <thead id="comprehensiveRecordHead"></thead>
+        <tbody id="comprehensiveRecordBody"></tbody>
+      </table>
+    </div>
+    <div id="comprehensiveRecordMessage" class="comprehensive-record-message"></div>
+  </section>
 </div>
 
 <!-- 운영진 메뉴 준비중 안내 -->
@@ -3730,28 +3757,116 @@ function updateAdminMenuState() {
     }
 }
 
+const MEMBER_DIRECTORY_STORAGE_KEY = "nbnbMemberDirectory_v1";
+const MEMBER_DIRECTORY_FIREBASE_DOC_ID = "current";
 let memberDirectoryRows = Array.from({ length: 40 }, () => ({ type:"", year:"", name:"", birth:"", position:"", activity:"", number:"", note:"", memo:"" }));
+let memberDirectoryWithdrawals = "";
 let memberDirectoryEditMode = false;
 let memberDirectoryPendingDeleteIndex = null;
+let memberDirectoryCloudSaveInProgress = false;
 
-function openMemberDirectory() {
+function saveMemberDirectoryLocal() {
+    try {
+        localStorage.setItem(MEMBER_DIRECTORY_STORAGE_KEY, JSON.stringify({
+            rows: memberDirectoryRows,
+            withdrawals: document.getElementById("memberDirectoryWithdrawals")?.value ?? memberDirectoryWithdrawals,
+            updatedAt: new Date().toISOString()
+        }));
+        return true;
+    } catch (error) {
+        console.error("회원명부 로컬 저장 오류:", error);
+        return false;
+    }
+}
+
+function applyMemberDirectoryData(data) {
+    if (!data || typeof data !== "object") return;
+    if (Array.isArray(data.rows)) {
+        memberDirectoryRows = data.rows.map(row => ({
+            type: row?.type || "", year: row?.year || "", name: row?.name || "",
+            birth: row?.birth || "", position: row?.position || "", activity: row?.activity || "",
+            number: row?.number || "", note: row?.note || "", memo: row?.memo || ""
+        }));
+    }
+    memberDirectoryWithdrawals = String(data.withdrawals || "");
+    const withdrawalsInput = document.getElementById("memberDirectoryWithdrawals");
+    if (withdrawalsInput) withdrawalsInput.value = memberDirectoryWithdrawals;
+}
+
+async function loadMemberDirectoryData() {
+    // 우선 이 기기에 저장된 마지막 데이터를 즉시 불러옵니다.
+    try {
+        const localData = JSON.parse(localStorage.getItem(MEMBER_DIRECTORY_STORAGE_KEY) || "null");
+        if (localData) applyMemberDirectoryData(localData);
+    } catch (error) {
+        console.error("회원명부 로컬 데이터 읽기 오류:", error);
+    }
+
+    // Firebase가 연결되어 있으면 다른 기기/브라우저에서도 최신 저장본을 동기화합니다.
+    if (window.firebaseDB && window.firebaseFirestore) {
+        try {
+            const { doc, getDoc } = window.firebaseFirestore;
+            const snapshot = await getDoc(doc(window.firebaseDB, "memberDirectory", MEMBER_DIRECTORY_FIREBASE_DOC_ID));
+            if (snapshot.exists()) {
+                const cloudData = snapshot.data();
+                applyMemberDirectoryData(cloudData);
+                saveMemberDirectoryLocal();
+            }
+        } catch (error) {
+            console.warn("회원명부 클라우드 불러오기 실패. 기기 저장본을 사용합니다.", error);
+        }
+    }
+}
+
+async function saveMemberDirectoryCloud() {
+    if (!window.firebaseDB || !window.firebaseFirestore) return false;
+    if (memberDirectoryCloudSaveInProgress) return false;
+    memberDirectoryCloudSaveInProgress = true;
+    try {
+        const { doc, setDoc } = window.firebaseFirestore;
+        const payload = {
+            rows: memberDirectoryRows,
+            withdrawals: document.getElementById("memberDirectoryWithdrawals")?.value ?? memberDirectoryWithdrawals,
+            updatedAt: new Date().toISOString()
+        };
+        await setDoc(doc(window.firebaseDB, "memberDirectory", MEMBER_DIRECTORY_FIREBASE_DOC_ID), payload);
+        return true;
+    } catch (error) {
+        console.error("회원명부 Firebase 저장 오류:", error);
+        return false;
+    } finally {
+        memberDirectoryCloudSaveInProgress = false;
+    }
+}
+
+async function openMemberDirectory() {
     const modal = document.getElementById("memberDirectoryModal");
     const title = document.getElementById("memberDirectoryTitle");
     if (title) title.textContent = `${new Date().getFullYear()}년 NBNB 회원명부`;
+    if (modal) modal.style.display = "flex";
+    await loadMemberDirectoryData();
     memberDirectoryEditMode = false;
     updateMemberDirectoryEditButton();
     renderMemberDirectoryRows();
-    if (modal) modal.style.display = "flex";
+    updateMemberDirectorySummary();
 }
 
-function closeMemberDirectory() {
+async function closeMemberDirectory() {
+    // 닫기를 누르는 순간 로컬에 먼저 저장하고, Firebase 연결 시 클라우드에도 저장합니다.
+    memberDirectoryWithdrawals = document.getElementById("memberDirectoryWithdrawals")?.value ?? memberDirectoryWithdrawals;
+    saveMemberDirectoryLocal();
+    const cloudSaved = await saveMemberDirectoryCloud();
     const modal = document.getElementById("memberDirectoryModal");
     if (modal) modal.style.display = "none";
     cancelDeleteMemberDirectoryRow();
+    if (window.firebaseDB && window.firebaseFirestore && !cloudSaved) {
+        alert("이 기기에는 저장했지만 클라우드 저장에 실패했습니다. 네트워크 연결 후 다시 닫기를 눌러주세요.");
+    }
 }
 
 function addMemberDirectoryRows() {
     memberDirectoryRows.push({ type:"", year:"", name:"", birth:"", position:"", activity:"", number:"", note:"", memo:"" });
+    saveMemberDirectoryLocal();
     renderMemberDirectoryRows();
     const wrap = document.querySelector("#memberDirectoryModal .member-directory-table-wrap");
     if (wrap) wrap.scrollTop = wrap.scrollHeight;
@@ -3783,6 +3898,7 @@ function cancelDeleteMemberDirectoryRow() {
 function confirmDeleteMemberDirectoryRow() {
     if (Number.isInteger(memberDirectoryPendingDeleteIndex) && memberDirectoryPendingDeleteIndex >= 0 && memberDirectoryPendingDeleteIndex < memberDirectoryRows.length) {
         memberDirectoryRows.splice(memberDirectoryPendingDeleteIndex, 1);
+        saveMemberDirectoryLocal();
         renderMemberDirectoryRows();
     }
     cancelDeleteMemberDirectoryRow();
@@ -3826,12 +3942,21 @@ function renderMemberDirectoryRows() {
         el.addEventListener("change", memberDirectoryCellChanged);
     });
     updateMemberDirectorySummary();
+    const withdrawalsInput = document.getElementById("memberDirectoryWithdrawals");
+    if (withdrawalsInput && !withdrawalsInput.dataset.saveBound) {
+        withdrawalsInput.dataset.saveBound = "1";
+        withdrawalsInput.addEventListener("input", () => {
+            memberDirectoryWithdrawals = withdrawalsInput.value;
+            saveMemberDirectoryLocal();
+        });
+    }
 }
 
 function memberDirectoryCellChanged(event) {
     const el = event.target, row = Number(el.dataset.row), field = el.dataset.field;
     if (!Number.isInteger(row) || !field || !memberDirectoryRows[row]) return;
     memberDirectoryRows[row][field] = el.value;
+    saveMemberDirectoryLocal();
     if (field === "type") {
         memberDirectorySortRows();
         renderMemberDirectoryRows();
@@ -6552,14 +6677,140 @@ function escapeHtml(value) {
 }
 
 
-function comprehensiveRecord() {
+async function comprehensiveRecord() {
     const modal = document.getElementById("comprehensiveRecordModal");
-    if (modal) modal.style.display = "flex";
+    const message = document.getElementById("comprehensiveRecordMessage");
+    const select = document.getElementById("comprehensiveRecordYearSelect");
+    if (!modal) return;
+
+    modal.style.display = "flex";
+    if (message) message.textContent = "경기기록과 회원명부를 불러오는 중...";
+
+    // 경기기록과 회원명부의 최신 저장본을 먼저 동기화합니다.
+    await Promise.all([
+        loadGameHistoryFromFirebase(),
+        loadMemberDirectoryData()
+    ]);
+
+    const currentYear = new Date().getFullYear();
+    const years = new Set([currentYear]);
+    (Array.isArray(window.nbnbSavedGameRecordsCache) ? window.nbnbSavedGameRecordsCache : [])
+        .forEach(record => {
+            const year = getPersonalRecordYear(record);
+            if (year) years.add(year);
+        });
+
+    if (select) {
+        select.innerHTML = Array.from(years).sort((a,b) => b-a)
+            .map(year => `<option value="${year}">${year}년</option>`).join("");
+        select.value = String(currentYear);
+        select.onchange = renderComprehensiveRecord;
+    }
+    renderComprehensiveRecord();
 }
 
 function closeComprehensiveRecordDialog() {
     const modal = document.getElementById("comprehensiveRecordModal");
     if (modal) modal.style.display = "none";
+}
+
+function renderComprehensiveRecord() {
+    const select = document.getElementById("comprehensiveRecordYearSelect");
+    const head = document.getElementById("comprehensiveRecordHead");
+    const body = document.getElementById("comprehensiveRecordBody");
+    const message = document.getElementById("comprehensiveRecordMessage");
+    if (!head || !body || !select) return;
+
+    const year = Number(select.value || new Date().getFullYear());
+    const fields = [
+        ["경기수","gameCount"], ["자유투","freeThrow"], ["2점","twoPoint"],
+        ["2점 득점","twoScore"], ["3점","threePoint"], ["3점 득점","threeScore"],
+        ["총 득점","totalScore"], ["리바운드","rebound"], ["어시스트","assist"],
+        ["스틸","steal"], ["블록","block"], ["파울","foul"]
+    ];
+    head.innerHTML = `<tr><th>순번</th><th>가입년도</th><th>회원구분</th><th>이름</th>${fields.map(f => `<th>${f[0]}</th>`).join("")}</tr>`;
+
+    const members = (Array.isArray(memberDirectoryRows) ? memberDirectoryRows : [])
+        .map(row => ({
+            name: String(row.name || "").trim(),
+            joinYear: Number.parseInt(String(row.year || "").trim(), 10) || 0,
+            type: String(row.type || "").trim()
+        }))
+        .filter(row => row.name);
+
+    // 회원명부에 등록된 이름만 집계 대상으로 삼고, 이름은 완전 일치로 비교합니다.
+    const memberByName = new Map();
+    members.forEach(member => {
+        if (!memberByName.has(member.name)) memberByName.set(member.name, member);
+    });
+
+    const totals = new Map();
+    const records = Array.isArray(window.nbnbSavedGameRecordsCache)
+        ? window.nbnbSavedGameRecordsCache : [];
+
+    records.forEach(record => {
+        if (!record || !record.data || getPersonalRecordYear(record) !== year) return;
+        const games = Array.isArray(record.data.games) ? record.data.games : [];
+        games.forEach(game => {
+            if (!game || !game.team1 || !game.team2) return;
+            const gameKey = String(record.id) + ":" + String(game.number);
+            const quarterCount = Math.max(0, Number(game.quarter) || 0);
+            for (let quarter = 1; quarter <= quarterCount; quarter++) {
+                [game.team1.name, game.team2.name].forEach(teamName => {
+                    getMergedHistoryRows(record, game, quarter, teamName).forEach(row => {
+                        const name = String(row.name || "").trim();
+                        if (!name || !memberByName.has(name)) return;
+                        if (!totals.has(name)) {
+                            totals.set(name, {
+                                gameKeys: Object.create(null),
+                                freeThrow:0, twoPoint:0, twoScore:0, threePoint:0,
+                                threeScore:0, totalScore:0, rebound:0, assist:0,
+                                steal:0, block:0, foul:0
+                            });
+                        }
+                        const target = totals.get(name);
+                        target.gameKeys[gameKey] = true;
+                        addPersonalRecordStats(target, row);
+                    });
+                });
+            }
+        });
+    });
+
+    const sortedMembers = members.slice().sort((a,b) => {
+        const ay = a.joinYear || 9999;
+        const by = b.joinYear || 9999;
+        if (ay !== by) return ay - by;
+        return a.name.localeCompare(b.name, "ko");
+    });
+
+    let sequence = 0;
+    const rowsHtml = [];
+    sortedMembers.forEach(member => {
+        const total = totals.get(member.name) || {
+            gameKeys: Object.create(null), freeThrow:0, twoPoint:0, twoScore:0,
+            threePoint:0, threeScore:0, totalScore:0, rebound:0, assist:0,
+            steal:0, block:0, foul:0
+        };
+        // 회원명부에 등록된 회원은 경기 참여 여부와 관계없이 가입년도 순으로 표시합니다.
+        sequence++;
+        const gameCount = Object.keys(total.gameKeys).length;
+        rowsHtml.push(`<tr>
+            <td>${sequence}</td>
+            <td>${member.joinYear || "-"}</td>
+            <td>${escapeHtml(member.type || "-")}</td>
+            <td class="member-name">${escapeHtml(member.name)}</td>
+            <td>${gameCount}</td>
+            ${fields.slice(1).map(field => `<td>${Number(total[field[1]]) || 0}</td>`).join("")}
+        </tr>`);
+    });
+
+    body.innerHTML = rowsHtml.join("");
+    if (message) {
+        message.textContent = rowsHtml.length
+            ? `${year}년 경기기록 기준 · 회원명부에 등록된 회원만 표시 및 집계 · 가입년도 오름차순`
+            : `회원명부에 등록된 이름이 없습니다.`;
+    }
 }
 
 function getPersonalRecordYear(record) {
