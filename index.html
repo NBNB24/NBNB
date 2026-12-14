@@ -2150,8 +2150,9 @@ body {
 .member-directory-table .seq-col{width:42px}.member-directory-table .member-type-col{width:100px}
 /* 편집 전에는 삭제 아이콘 열을 숨기고, 편집 모드에서만 표 왼쪽에 공간을 만듭니다. */
 .member-directory-table:not(.member-directory-editing) col:first-child{width:0 !important;}
-.member-directory-table:not(.member-directory-editing) th:first-child,
-.member-directory-table:not(.member-directory-editing) td:first-child{width:0;padding-left:0;padding-right:0;border-left:0;border-right:0;overflow:hidden;font-size:0;}
+.member-directory-table:not(.member-directory-editing) tbody td:first-child{width:0;padding-left:0;padding-right:0;border-left:0;border-right:0;overflow:hidden;font-size:0;}
+/* 상단의 '구분' 제목은 편집 전후 항상 표시합니다. */
+.member-directory-table thead th:first-child{overflow:visible;font-size:13px;}
 .member-directory-table.member-directory-editing col:first-child{width:42px !important;}
 .member-directory-table.member-directory-editing th:first-child,
 .member-directory-table.member-directory-editing td:first-child{width:42px;padding:4px;border:1px solid #aeb8c7;}
@@ -2312,7 +2313,7 @@ body {
 
         <div class="footer">
 
-            NBNB Basketball Record System (version 1.3 by Sins)_2026.12.11
+            NBNB Basketball Record System (version 1.7.5 by Sins)_2026.12.15
 
         </div>
 
