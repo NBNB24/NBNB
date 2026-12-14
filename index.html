@@ -3903,16 +3903,23 @@ function addMemberDirectoryRows() {
 function toggleMemberDirectoryEdit() {
     const table = document.getElementById("memberDirectoryTable");
     const cols = table?.querySelectorAll("colgroup col");
-    let preEditVisibleWidths = null;
+    let preEditWidths = null;
 
-    // 편집 전 화면은 전혀 변경하지 않습니다.
-    // 숨겨진 A열(삭제 아이콘 열)을 제외한 화면상 A~K열의 실제 너비를 측정합니다.
+    // 편집 전 화면은 변경하지 않습니다.
+    // A열(삭제 버튼 열)은 숨겨져 있으므로, 화면에 보이는 기존 A~K열에 해당하는
+    // colgroup의 두 번째~열두 번째 열 너비를 그대로 측정합니다.
     if (!memberDirectoryEditMode && table && cols?.length >= 12) {
-        const firstRow = table.querySelector("tbody tr");
-        if (firstRow) {
-            const cells = Array.from(firstRow.children);
-            // td[0]은 숨겨진 삭제 열입니다. td[1]~td[11]이 편집 전 화면의 A~K열입니다.
-            preEditVisibleWidths = cells.slice(1, 12).map(cell => cell.getBoundingClientRect().width);
+        preEditWidths = Array.from(cols).slice(1, 12).map(col =>
+            col.getBoundingClientRect().width
+        );
+
+        // 일부 브라우저에서 col의 폭을 얻지 못하는 경우에만 실제 셀 폭을 사용합니다.
+        if (preEditWidths.some(width => !Number.isFinite(width) || width <= 0)) {
+            const firstRow = table.querySelector("tbody tr");
+            const cells = firstRow ? Array.from(firstRow.children).slice(1, 12) : [];
+            if (cells.length === 11) {
+                preEditWidths = cells.map(cell => cell.getBoundingClientRect().width);
+            }
         }
     }
 
@@ -3921,21 +3928,22 @@ function toggleMemberDirectoryEdit() {
     renderMemberDirectoryRows();
 
     if (table && cols?.length >= 12) {
-        if (memberDirectoryEditMode && preEditVisibleWidths?.length === 11) {
-            // 편집 후 A열은 새로 표시되는 마이너스 아이콘 열입니다.
+        if (memberDirectoryEditMode && preEditWidths?.length === 11 &&
+            preEditWidths.every(width => Number.isFinite(width) && width > 0)) {
+            // 편집 전의 모든 표시 열 너비를 그대로 편집 후 한 칸 오른쪽 열에 적용합니다.
+            // 새 A열은 삭제 버튼 전용이며, 늘어난 42px는 비고(L열)에서만 확보합니다.
             cols[0].style.setProperty("width", "42px", "important");
-
-            // 편집 전 A~J열의 너비를 편집 후 B~K열에 각각 그대로 적용합니다.
-            // 편집 전 K열(비고)의 너비만 새 A열 공간(42px)만큼 줄여
-            // 표 전체 너비가 편집 전과 동일하게 유지되도록 합니다.
             for (let i = 0; i < 10; i++) {
-                cols[i + 1].style.setProperty("width", `${preEditVisibleWidths[i]}px`, "important");
+                cols[i + 1].style.setProperty("width", `${preEditWidths[i]}px`, "important");
             }
-            const preEditMemoWidth = preEditVisibleWidths[10];
-            cols[11].style.setProperty("width", `${Math.max(40, preEditMemoWidth - 42)}px`, "important");
+            cols[11].style.setProperty(
+                "width",
+                `${Math.max(1, preEditWidths[10] - 42)}px`,
+                "important"
+            );
         } else if (!memberDirectoryEditMode) {
-            // 편집 종료 시 편집 모드에서만 지정했던 너비를 제거합니다.
-            // 편집 전 화면의 기존 CSS 레이아웃은 그대로 복원됩니다.
+            // 편집 종료 시 편집 모드에서 지정한 너비만 제거합니다.
+            // 회원명부 첫 화면의 기존 CSS 레이아웃은 그대로 유지됩니다.
             cols.forEach(col => col.style.removeProperty("width"));
         }
     }
