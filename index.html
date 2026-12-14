@@ -2118,6 +2118,30 @@ body {
     color: white;
 }
 
+
+/* 회원 명부 */
+#memberDirectoryModal{display:none;position:fixed;inset:0;z-index:10050;background:rgba(0,0,0,.72);align-items:center;justify-content:center;padding:12px;}
+#memberDirectoryModal .member-directory-panel{width:min(1500px,100%);height:min(94vh,1000px);background:#fff;color:#172033;border-radius:14px;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 12px 48px rgba(0,0,0,.3);}
+.member-directory-toolbar{height:54px;display:flex;align-items:center;justify-content:flex-end;gap:8px;padding:8px 14px;border-bottom:1px solid #d9dee8;flex-shrink:0;}
+.member-directory-icon{width:38px;height:38px;border:1px solid #cbd2df;border-radius:9px;background:#fff;color:#172033;font-size:21px;display:grid;place-items:center;cursor:pointer;}
+.member-directory-icon:hover{background:#edf2f8;}
+.member-directory-heading{text-align:center;font-size:23px;font-weight:800;padding:12px 8px 14px;flex-shrink:0;}
+.member-directory-table-wrap{overflow:auto;flex:1;padding:0 12px 12px;}
+.member-directory-table{border-collapse:collapse;width:100%;min-width:1120px;table-layout:fixed;font-size:13px;}
+.member-directory-table th,.member-directory-table td{border:1px solid #aeb8c7;text-align:center;padding:4px;height:34px;}
+.member-directory-table thead th{background:#e9eef5;font-weight:800;position:sticky;top:0;z-index:2;}
+.member-directory-table input,.member-directory-table select{width:100%;min-width:0;height:27px;border:1px solid #d4dae3;border-radius:4px;padding:2px 4px;background:#fff;color:#172033;font-size:13px;}
+.member-directory-table .locked-cell{background:#f1f3f6;color:#667085;font-weight:700;}
+.member-directory-table .seq-col{width:42px}.member-directory-table .member-type-col{width:100px}.member-directory-table .year-col{width:78px}.member-directory-table .name-col{width:90px}.member-directory-table .birth-col{width:95px}.member-directory-table .position-col{width:80px}.member-directory-table .activity-col{width:78px}.member-directory-table .number-col{width:70px}.member-directory-table .note-col{width:150px}.member-directory-table .memo-col{width:150px}
+.member-directory-summary{padding:10px 14px 14px;border-top:1px solid #d9dee8;background:#f8fafc;flex-shrink:0;}
+.member-directory-summary-grid{display:grid;grid-template-columns:repeat(5,minmax(100px,1fr));gap:7px;margin-bottom:8px;}
+.member-directory-stat{border:1px solid #d5dce6;background:#fff;border-radius:7px;padding:6px 8px;display:flex;justify-content:space-between;gap:8px;font-size:13px;}
+.member-directory-stat strong{font-variant-numeric:tabular-nums;}
+.member-directory-bottom{display:grid;grid-template-columns:1fr 1fr;gap:10px;font-size:13px;}
+.member-directory-bottom label{display:flex;align-items:center;gap:7px;}
+.member-directory-bottom input{min-width:0;flex:1;border:1px solid #cbd2df;border-radius:5px;padding:6px;background:#fff;}
+@media(max-width:700px){#memberDirectoryModal{padding:4px}.member-directory-heading{font-size:18px}.member-directory-summary-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.member-directory-bottom{grid-template-columns:1fr}}
+
 </style>
 
 <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
@@ -2247,7 +2271,7 @@ body {
 
         <div class="footer">
 
-            NBNB Basketball Record System (version 1.5 by Sins)_2026.12.15
+            NBNB Basketball Record System (version 1.6 by Sins)_2026.12.15
 
         </div>
 
@@ -3049,6 +3073,32 @@ body {
     </div>
 </div>
 
+<!-- 회원 명부 -->
+<div id="memberDirectoryModal">
+  <section class="member-directory-panel" role="dialog" aria-modal="true" aria-labelledby="memberDirectoryTitle">
+    <div class="member-directory-toolbar">
+      <button type="button" class="member-directory-icon" title="엑셀 다운로드" aria-label="엑셀 다운로드" onclick="downloadMemberDirectory()">⇩</button>
+      <button type="button" class="member-directory-icon" title="40줄 추가" aria-label="40줄 추가" onclick="addMemberDirectoryRows()">＋</button>
+      <button type="button" class="member-directory-icon" title="닫기" aria-label="닫기" onclick="closeMemberDirectory()">×</button>
+    </div>
+    <div class="member-directory-heading" id="memberDirectoryTitle"></div>
+    <div class="member-directory-table-wrap">
+      <table class="member-directory-table">
+        <colgroup><col class="seq-col"><col class="seq-col"><col class="member-type-col"><col class="year-col"><col class="name-col"><col class="birth-col"><col class="position-col"><col class="activity-col"><col class="number-col"><col class="note-col"><col class="memo-col"></colgroup>
+        <thead><tr><th colspan="2">구분</th><th>회원구분</th><th>가입년도</th><th>이름</th><th>생년월일</th><th>포지션</th><th>활동여부</th><th>등번호</th><th>특이사항</th><th>비고</th></tr></thead>
+        <tbody id="memberDirectoryBody"></tbody>
+      </table>
+    </div>
+    <div class="member-directory-summary">
+      <div class="member-directory-summary-grid" id="memberDirectoryStats"></div>
+      <div class="member-directory-bottom">
+        <label>활동인원 중 부상자 <input id="memberDirectoryInjured" readonly></label>
+        <label>탈퇴(예정)자 <input id="memberDirectoryWithdrawals" placeholder="수기로 입력"></label>
+      </div>
+    </div>
+  </section>
+</div>
+
 <!-- 개인 기록 조회 -->
 <div id="settingsModal" class="game-save-modal" style="display:none;">
     <div class="game-save-dialog" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
@@ -3655,8 +3705,106 @@ function updateAdminMenuState() {
     }
 }
 
+let memberDirectoryRows = Array.from({ length: 40 }, () => ({ type:"", year:"", name:"", birth:"", position:"", activity:"", number:"", note:"", memo:"" }));
+
 function openMemberDirectory() {
-    showAdminMenuPlaceholder("회원 명부 기능은 준비 중입니다.");
+    const modal = document.getElementById("memberDirectoryModal");
+    const title = document.getElementById("memberDirectoryTitle");
+    if (title) title.textContent = `${new Date().getFullYear()}년 NBNB 회원명부`;
+    renderMemberDirectoryRows();
+    if (modal) modal.style.display = "flex";
+}
+
+function closeMemberDirectory() {
+    const modal = document.getElementById("memberDirectoryModal");
+    if (modal) modal.style.display = "none";
+}
+
+function addMemberDirectoryRows() {
+    memberDirectoryRows.push({ type:"", year:"", name:"", birth:"", position:"", activity:"", number:"", note:"", memo:"" });
+    renderMemberDirectoryRows();
+    const wrap = document.querySelector("#memberDirectoryModal .member-directory-table-wrap");
+    if (wrap) wrap.scrollTop = wrap.scrollHeight;
+}
+
+function memberDirectoryEscape(value) {
+    return String(value ?? "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;");
+}
+
+function renderMemberDirectoryRows() {
+    const body = document.getElementById("memberDirectoryBody");
+    if (!body) return;
+    body.innerHTML = memberDirectoryRows.map((r, i) => {
+        const categoryIndex = r.type ? memberDirectoryRows.slice(0, i + 1).filter(x => x.type === r.type).length : "";
+        const opts = ["", "명예회원", "운영진", "정회원"].map(v => `<option value="${v}" ${r.type === v ? "selected" : ""}>${v || "선택"}</option>`).join("");
+        const activityOpts = ["", "여", "부"].map(v => `<option value="${v}" ${r.activity === v ? "selected" : ""}>${v || "선택"}</option>`).join("");
+        const input = (field, type="text") => `<input type="${type}" data-row="${i}" data-field="${field}" value="${memberDirectoryEscape(r[field])}">`;
+        return `<tr><td class="locked-cell">${i+1}</td><td class="locked-cell" data-category-seq="${i}">${categoryIndex}</td><td><select data-row="${i}" data-field="type">${opts}</select></td><td>${input("year","number")}</td><td>${input("name")}</td><td>${input("birth")}</td><td>${input("position")}</td><td><select data-row="${i}" data-field="activity">${activityOpts}</select></td><td>${input("number")}</td><td>${input("note")}</td><td>${input("memo")}</td></tr>`;
+    }).join("");
+    body.querySelectorAll("input,select").forEach(el => {
+        el.addEventListener("input", memberDirectoryCellChanged);
+        el.addEventListener("change", memberDirectoryCellChanged);
+    });
+    updateMemberDirectorySummary();
+}
+
+function memberDirectoryCellChanged(event) {
+    const el = event.target, row = Number(el.dataset.row), field = el.dataset.field;
+    if (!Number.isInteger(row) || !field || !memberDirectoryRows[row]) return;
+    memberDirectoryRows[row][field] = el.value;
+    if (field === "type") {
+        const body = document.getElementById("memberDirectoryBody");
+        body.querySelectorAll("[data-category-seq]").forEach(cell => {
+            const idx = Number(cell.dataset.categorySeq), type = memberDirectoryRows[idx].type;
+            cell.textContent = type ? memberDirectoryRows.slice(0, idx + 1).filter(x => x.type === type).length : "";
+        });
+    }
+    updateMemberDirectorySummary();
+}
+
+function updateMemberDirectorySummary() {
+    const count = type => memberDirectoryRows.filter(r => r.type === type).length;
+    const active = memberDirectoryRows.filter(r => r.activity === "여").length;
+    const inactive = memberDirectoryRows.filter(r => r.activity === "부").length;
+    const newMembers = memberDirectoryRows.filter(r => String(r.year).trim() === String(new Date().getFullYear())).length;
+    const injured = memberDirectoryRows.filter(r => String(r.memo).includes("부상") && String(r.name).trim()).map(r => r.name.trim()).join("/");
+    const totalMembers = memberDirectoryRows.filter(r => String(r.name).trim()).length;
+    const stats = [ ["총원", totalMembers], ["명예회원",count("명예회원")], ["운영진",count("운영진")], ["정회원",count("정회원")], ["활동인원",active], ["비활동인원",inactive], ["신입회원",newMembers] ];
+    const target = document.getElementById("memberDirectoryStats");
+    if (target) target.innerHTML = stats.map(([label,value]) => `<div class="member-directory-stat"><span>${label}</span><strong>${value}명</strong></div>`).join("");
+    const injuredInput = document.getElementById("memberDirectoryInjured");
+    if (injuredInput) injuredInput.value = injured;
+}
+
+function downloadMemberDirectory() {
+    const year = new Date().getFullYear();
+    const rows = [[`${year}년 NBNB 회원명부`],[],["구분","구분","회원구분","가입년도","이름","생년월일","포지션","활동여부","등번호","특이사항","비고"]];
+    const categoryCounts = {};
+    memberDirectoryRows.forEach((r,i) => {
+        categoryCounts[r.type] = (categoryCounts[r.type] || 0) + (r.type ? 1 : 0);
+        rows.push([i+1, r.type ? categoryCounts[r.type] : "", r.type, r.year, r.name, r.birth, r.position, r.activity, r.number, r.note, r.memo]);
+    });
+    const count = type => memberDirectoryRows.filter(r => r.type === type).length;
+    const active = memberDirectoryRows.filter(r => r.activity === "여").length;
+    const inactive = memberDirectoryRows.filter(r => r.activity === "부").length;
+    const newMembers = memberDirectoryRows.filter(r => String(r.year).trim() === String(year)).length;
+    const injured = memberDirectoryRows.filter(r => String(r.memo).includes("부상") && String(r.name).trim()).map(r => r.name.trim()).join("/");
+    const totalMembers = memberDirectoryRows.filter(r => String(r.name).trim()).length;
+    rows.push([],["총원",totalMembers,"명예회원",count("명예회원"),"운영진",count("운영진"),"정회원",count("정회원")]);
+    rows.push(["활동인원",active,"비활동인원",inactive,"신입회원",newMembers]);
+    rows.push(["활동인원 중 부상자",injured],["탈퇴(예정)자",document.getElementById("memberDirectoryWithdrawals")?.value || ""]);
+    const workbookSheets = [{name:"회원명부",rows}];
+    const files = [
+      {name:"[Content_Types].xml",content:`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>`},
+      {name:"_rels/.rels",content:`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`},
+      {name:"xl/workbook.xml",content:`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="회원명부" sheetId="1" r:id="rId1"/></sheets></workbook>`},
+      {name:"xl/_rels/workbook.xml.rels",content:`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`},
+      {name:"xl/styles.xml",content:`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="1"><font><sz val="10"/><name val="맑은 고딕"/></font></fonts><fills count="1"><fill><patternFill patternType="none"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`},
+      {name:"xl/worksheets/sheet1.xml",content:nbnbXlsxWorksheetXml(rows)}
+    ];
+    const blob = nbnbXlsxZip(files), url = URL.createObjectURL(blob), a = document.createElement("a");
+    a.href = url; a.download = `${year}년_NBNB_회원명부.xlsx`; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 3000);
 }
 
 function openAdminSettings() {
@@ -3666,7 +3814,10 @@ function openAdminSettings() {
 function showAdminMenuPlaceholder(message) {
     const modal = document.getElementById("adminMenuPlaceholderModal");
     const messageElement = document.getElementById("adminMenuPlaceholderMessage");
-    if (messageElement) messageElement.textContent = message;
+    if (messageElement) {
+        messageElement.textContent = message;
+        messageElement.style.whiteSpace = "pre-line";
+    }
     if (modal) modal.style.display = "flex";
 }
 
@@ -6566,6 +6717,12 @@ async function confirmPersonalRecord() {
         updatePersonalRecordYearOptions();
         const result = collectPersonalRecordStats(year, nickname);
         closeSettingsDialog();
+
+        if (!result.dailyRows.length) {
+            showAdminMenuPlaceholder("회원이 아니거나 해당년도 기록이 없습니다.\n자세한건 운영진에게 문의해주세요.");
+            return;
+        }
+
         renderPersonalRecordResult(year, nickname, result);
     } catch (error) {
         console.error("개인 기록 조회 오류:", error);
