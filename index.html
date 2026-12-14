@@ -1655,6 +1655,21 @@ body {
     border-color: #f58220;
 }
 
+.personal-record-year-select {
+    width: 100%;
+    height: 46px;
+    border: 1px solid #4b5360;
+    border-radius: 10px;
+    background: #111318;
+    color: #fff;
+    padding: 0 12px;
+    font-size: 16px;
+    outline: none;
+}
+.personal-record-year-select:focus {
+    border-color: #f58220;
+}
+
 .game-save-dialog-actions {
     display: flex;
     justify-content: flex-end;
@@ -2199,6 +2214,22 @@ body {
                 📊 개인 기록
             </button>
 
+            <button
+                id="memberDirectoryButton"
+                class="menu-button admin-only"
+                onclick="openMemberDirectory()"
+            >
+                📋 회원 명부
+            </button>
+
+            <button
+                id="adminSettingsButton"
+                class="menu-button admin-only"
+                onclick="openAdminSettings()"
+            >
+                ⚙️ 설정
+            </button>
+
             <!-- BASKETBALL GAME RECORD 아래 운영진 -->
             <button
                 id="adminMenuButton"
@@ -2216,7 +2247,7 @@ body {
 
         <div class="footer">
 
-            NBNB Basketball Record System (version 1.3 by Sins)_2026.12.11
+            NBNB Basketball Record System (version 1.5 by Sins)_2026.12.15
 
         </div>
 
@@ -3007,13 +3038,29 @@ body {
     </div>
 </div>
 
-<!-- 개인 기록 안내 -->
+<!-- 운영진 메뉴 준비중 안내 -->
+<div id="adminMenuPlaceholderModal" class="game-save-modal" style="display:none;">
+    <div class="game-save-dialog" role="dialog" aria-modal="true" aria-labelledby="adminMenuPlaceholderTitle">
+        <h3 id="adminMenuPlaceholderTitle">안내</h3>
+        <div id="adminMenuPlaceholderMessage" class="game-save-success-message"></div>
+        <div class="game-save-dialog-actions">
+            <button type="button" class="game-save-confirm" onclick="closeAdminMenuPlaceholder()">닫기</button>
+        </div>
+    </div>
+</div>
+
+<!-- 개인 기록 조회 -->
 <div id="settingsModal" class="game-save-modal" style="display:none;">
     <div class="game-save-dialog" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
         <h3 id="settingsTitle">개인 기록</h3>
-        <div class="game-save-success-message">추후 업데이트 후 확인 가능합니다.<br>빠른 시일 내 업데이트 진행하겠습니다.</div>
+        <label for="personalRecordYear">년도 선택</label>
+        <select id="personalRecordYear" class="personal-record-year-select" aria-label="개인 기록 년도 선택"></select>
+        <label for="personalRecordName" style="margin-top:14px;">이름(닉네임)</label>
+        <input id="personalRecordName" type="text" maxlength="30" placeholder="본인 이름 또는 닉네임"
+               onkeydown="if(event.key === 'Enter') confirmPersonalRecord();">
         <div class="game-save-dialog-actions">
-            <button type="button" class="game-save-confirm" onclick="closeSettingsDialog()">닫기</button>
+            <button type="button" class="game-save-cancel" onclick="closeSettingsDialog()">닫기</button>
+            <button type="button" class="game-save-confirm" onclick="confirmPersonalRecord()">확인</button>
         </div>
     </div>
 </div>
@@ -3592,16 +3639,40 @@ function updateAdminMenuState() {
     const startButton = document.getElementById("startGameButton");
     const manageButton = document.getElementById("manageTeamButton");
     const comprehensiveButton = document.getElementById("comprehensiveRecordButton");
+    const memberDirectoryButton = document.getElementById("memberDirectoryButton");
+    const adminSettingsButton = document.getElementById("adminSettingsButton");
     const adminButton = document.getElementById("adminMenuButton");
 
     if (startButton) startButton.style.display = isAdmin ? "block" : "none";
     if (manageButton) manageButton.style.display = isAdmin ? "block" : "none";
     if (comprehensiveButton) comprehensiveButton.style.display = isAdmin ? "block" : "none";
+    if (memberDirectoryButton) memberDirectoryButton.style.display = isAdmin ? "block" : "none";
+    if (adminSettingsButton) adminSettingsButton.style.display = isAdmin ? "block" : "none";
 
     if (adminButton) {
         adminButton.innerText = isAdmin ? "🔓 운영진 로그아웃" : "🔐 운영진";
         adminButton.onclick = isAdmin ? adminLogout : openAdminLogin;
     }
+}
+
+function openMemberDirectory() {
+    showAdminMenuPlaceholder("회원 명부 기능은 준비 중입니다.");
+}
+
+function openAdminSettings() {
+    showAdminMenuPlaceholder("운영진 설정 기능은 준비 중입니다.");
+}
+
+function showAdminMenuPlaceholder(message) {
+    const modal = document.getElementById("adminMenuPlaceholderModal");
+    const messageElement = document.getElementById("adminMenuPlaceholderMessage");
+    if (messageElement) messageElement.textContent = message;
+    if (modal) modal.style.display = "flex";
+}
+
+function closeAdminMenuPlaceholder() {
+    const modal = document.getElementById("adminMenuPlaceholderModal");
+    if (modal) modal.style.display = "none";
 }
 
 function openAdminLogin() {
@@ -6026,6 +6097,46 @@ function getHistoryDateParts(record) {
     return { month: getHistoryMonth(record), day: 0, hour: 0, minute: 0 };
 }
 
+function getHistoryYear(record) {
+    const savedAt = String(record && record.savedAt ? record.savedAt : "");
+    const match = savedAt.match(/^(\d{4})\./);
+    if (match) return Number(match[1]);
+
+    const name = String(record && record.name ? record.name : "");
+    const nameMatch = name.match(/(20\d{2})년/);
+    return nameMatch ? Number(nameMatch[1]) : 0;
+}
+
+function getSelectedHistoryYear() {
+    const select = document.getElementById("gameHistoryYearSelect");
+    return select ? Number(select.value || new Date().getFullYear()) : new Date().getFullYear();
+}
+
+function updateGameHistoryYearOptions() {
+    const select = document.getElementById("gameHistoryYearSelect");
+    if (!select) return;
+
+    const currentYear = new Date().getFullYear();
+    const records = Array.isArray(window.nbnbSavedGameRecordsCache)
+        ? window.nbnbSavedGameRecordsCache : [];
+    const years = new Set([currentYear]);
+    records.forEach(function(record) {
+        const year = getHistoryYear(record);
+        if (year) years.add(year);
+    });
+
+    const previousYear = Number(select.value || currentYear);
+    select.innerHTML = Array.from(years).sort(function(a, b) { return b - a; })
+        .map(function(year) { return `<option value="${year}">${year}년</option>`; }).join("");
+
+    select.value = String(years.has(previousYear) ? previousYear : currentYear);
+
+    const title = document.getElementById("gameHistoryTitle");
+    if (title) {
+        title.innerHTML = `${getSelectedHistoryYear()} <span id="historyNbnbUnlock" onclick="handleHistoryNbnbClick(event)">NBNB</span> 경기 기록`;
+    }
+}
+
 function getSelectedHistoryMonth() {
     const select = document.getElementById("gameHistoryMonthSelect");
     return select ? Number(select.value || 0) : 0;
@@ -6038,9 +6149,13 @@ function renderGameHistoryList() {
     let histories = Array.isArray(window.nbnbSavedGameRecordsCache)
         ? window.nbnbSavedGameRecordsCache.slice() : [];
 
+    updateGameHistoryYearOptions();
+
+    const selectedYear = getSelectedHistoryYear();
     const selectedMonth = getSelectedHistoryMonth();
     histories = histories.filter(function(record) {
-        return !selectedMonth || getHistoryMonth(record) === selectedMonth;
+        return getHistoryYear(record) === selectedYear
+            && (!selectedMonth || getHistoryMonth(record) === selectedMonth);
     });
 
     histories.sort(function(a, b) {
@@ -6129,6 +6244,7 @@ function gameHistory() {
         <div class="game-history-dialog">
             <div class="game-history-title-row">
                 <h3 class="game-history-title" id="gameHistoryTitle">2026 <span id="historyNbnbUnlock" onclick="handleHistoryNbnbClick(event)">NBNB</span> 경기 기록</h3>
+                <select id="gameHistoryYearSelect" class="game-history-month-select" aria-label="년도 선택"></select>
                 <select id="gameHistoryMonthSelect" class="game-history-month-select" aria-label="월 선택">
                     <option value="0">월 선택</option>
                     <option value="1">1월</option>
@@ -6156,8 +6272,17 @@ function gameHistory() {
 
     document.body.appendChild(overlay);
 
-    const select = document.getElementById("gameHistoryMonthSelect");
-    if (select) select.addEventListener("change", renderGameHistoryList);
+    const yearSelect = document.getElementById("gameHistoryYearSelect");
+    if (yearSelect) {
+        yearSelect.addEventListener("change", renderGameHistoryList);
+        yearSelect.innerHTML = `<option value="${new Date().getFullYear()}">${new Date().getFullYear()}년</option>`;
+        yearSelect.value = String(new Date().getFullYear());
+    }
+
+    const monthSelect = document.getElementById("gameHistoryMonthSelect");
+    if (monthSelect) monthSelect.addEventListener("change", renderGameHistoryList);
+
+    updateGameHistoryYearOptions();
     loadGameHistoryFromFirebase();
 }
 
@@ -6200,14 +6325,257 @@ function closeComprehensiveRecordDialog() {
     if (modal) modal.style.display = "none";
 }
 
+function getPersonalRecordYear(record) {
+    const savedAt = String(record && record.savedAt ? record.savedAt : "");
+    const match = savedAt.match(/^(\d{4})\./);
+    if (match) return Number(match[1]);
+
+    const name = String(record && record.name ? record.name : "");
+    const nameMatch = name.match(/(20\d{2})년/);
+    return nameMatch ? Number(nameMatch[1]) : 0;
+}
+
+function updatePersonalRecordYearOptions() {
+    const select = document.getElementById("personalRecordYear");
+    if (!select) return;
+
+    const currentYear = new Date().getFullYear();
+    const records = Array.isArray(window.nbnbSavedGameRecordsCache)
+        ? window.nbnbSavedGameRecordsCache : [];
+    const years = new Set([currentYear]);
+
+    records.forEach(function(record) {
+        const year = getPersonalRecordYear(record);
+        if (year) years.add(year);
+    });
+
+    const selected = Number(select.value || currentYear);
+    select.innerHTML = Array.from(years).sort(function(a, b) { return b - a; })
+        .map(function(year) {
+            return `<option value="${year}">${year}년</option>`;
+        }).join("");
+    select.value = String(years.has(selected) ? selected : currentYear);
+}
+
 function settings() {
     const modal = document.getElementById("settingsModal");
-    if (modal) modal.style.display = "flex";
+    if (!modal) return;
+
+    modal.style.display = "flex";
+    updatePersonalRecordYearOptions();
+
+    const nameInput = document.getElementById("personalRecordName");
+    if (nameInput) {
+        nameInput.value = "";
+        setTimeout(function() { nameInput.focus(); }, 0);
+    }
+
+    // 개인기록도 Firebase에 저장된 최신 경기기록을 기준으로 조회합니다.
+    loadGameHistoryFromFirebase().then(function() {
+        updatePersonalRecordYearOptions();
+    });
 }
 
 function closeSettingsDialog() {
     const modal = document.getElementById("settingsModal");
     if (modal) modal.style.display = "none";
+}
+
+function addPersonalRecordStats(target, row) {
+    [
+        "freeThrow", "twoPoint", "twoScore", "threePoint", "threeScore",
+        "totalScore", "rebound", "assist", "steal", "block", "foul"
+    ].forEach(function(field) {
+        target[field] = (Number(target[field]) || 0) + (Number(row[field]) || 0);
+    });
+}
+
+function formatPersonalRecordDate(record) {
+    const savedAt = String(record && record.savedAt ? record.savedAt : "");
+    const match = savedAt.match(/^(\d{4})\.(\d{1,2})\.(\d{1,2})/);
+    if (!match) return savedAt || "날짜 미상";
+    return match[1] + "." + String(match[2]).padStart(2, "0") + "." +
+        String(match[3]).padStart(2, "0");
+}
+
+function collectPersonalRecordStats(year, nickname) {
+    const records = Array.isArray(window.nbnbSavedGameRecordsCache)
+        ? window.nbnbSavedGameRecordsCache : [];
+    const daily = Object.create(null);
+    const overall = {
+        freeThrow: 0, twoPoint: 0, twoScore: 0, threePoint: 0, threeScore: 0,
+        totalScore: 0, rebound: 0, assist: 0, steal: 0, block: 0, foul: 0,
+        gameKeys: Object.create(null)
+    };
+
+    records.forEach(function(record) {
+        if (!record || !record.data || getPersonalRecordYear(record) !== year) return;
+
+        const date = formatPersonalRecordDate(record);
+        if (!daily[date]) {
+            daily[date] = {
+                date: date, freeThrow: 0, twoPoint: 0, twoScore: 0,
+                threePoint: 0, threeScore: 0, totalScore: 0,
+                rebound: 0, assist: 0, steal: 0, block: 0, foul: 0,
+                gameKeys: Object.create(null)
+            };
+        }
+
+        const games = Array.isArray(record.data.games) ? record.data.games : [];
+        games.forEach(function(game) {
+            if (!game || !game.team1 || !game.team2) return;
+
+            let appearedInThisGame = false;
+            const quarterCount = Math.max(0, Number(game.quarter) || 0);
+
+            for (let quarter = 1; quarter <= quarterCount; quarter++) {
+                [game.team1.name, game.team2.name].forEach(function(teamName) {
+                    const rows = getMergedHistoryRows(record, game, quarter, teamName);
+                    rows.forEach(function(row) {
+                        if (String(row.name || "").trim() !== nickname) return;
+                        appearedInThisGame = true;
+                        addPersonalRecordStats(daily[date], row);
+                        addPersonalRecordStats(overall, row);
+                    });
+                });
+            }
+
+            if (appearedInThisGame) {
+                const gameKey = String(record.id) + ":" + String(game.number);
+                daily[date].gameKeys[gameKey] = true;
+                overall.gameKeys[gameKey] = true;
+            }
+        });
+    });
+
+    const dailyRows = Object.keys(daily).map(function(key) {
+        const item = daily[key];
+        item.gameCount = Object.keys(item.gameKeys).length;
+        return item;
+    }).filter(function(item) {
+        return item.gameCount > 0;
+    }).sort(function(a, b) {
+        return a.date.localeCompare(b.date);
+    });
+
+    overall.gameCount = Object.keys(overall.gameKeys).length;
+    return { overall: overall, dailyRows: dailyRows };
+}
+
+function renderPersonalRecordResult(year, nickname, result) {
+    const existing = document.getElementById("personalRecordResultOverlay");
+    if (existing) existing.remove();
+
+    const fields = [
+        ["자유투", "freeThrow"], ["2점", "twoPoint"], ["2점 득점", "twoScore"],
+        ["3점", "threePoint"], ["3점 득점", "threeScore"], ["총 득점", "totalScore"],
+        ["리바운드", "rebound"], ["어시스트", "assist"], ["스틸", "steal"],
+        ["블록", "block"], ["파울", "foul"]
+    ];
+    const total = result.overall;
+
+    const overlay = document.createElement("div");
+    overlay.id = "personalRecordResultOverlay";
+    overlay.className = "game-history-view-overlay";
+
+    const totalCells = fields.map(function(field) {
+        return `<td>${Number(total[field[1]]) || 0}</td>`;
+    }).join("");
+
+    const dailyHtml = result.dailyRows.map(function(item) {
+        return `<tr>
+            <td>${historyCell(item.date)}</td>
+            <td>${item.gameCount}</td>
+            ${fields.map(function(field) {
+                return `<td>${Number(item[field[1]]) || 0}</td>`;
+            }).join("")}
+        </tr>`;
+    }).join("");
+
+    overlay.innerHTML = `
+        <div class="game-history-view-dialog">
+            <div class="game-history-view-title">
+                <div>
+                    <h3>${year}년 ${historyCell(nickname)} 개인 기록</h3>
+                    <div style="color:#9da3ae;font-size:12px;margin-top:4px;">
+                        총 ${total.gameCount}경기 · 저장된 경기기록 기준
+                    </div>
+                </div>
+                <button type="button" class="readonly-close-button" onclick="closePersonalRecordResult()">닫기</button>
+            </div>
+            ${result.dailyRows.length ? `
+                <div class="readonly-game-block">
+                    <div class="readonly-game-heading">연간 종합 기록</div>
+                    <div style="overflow-x:auto;">
+                        <table class="readonly-table">
+                            <thead><tr><th>자유투</th><th>2점</th><th>2점 득점</th><th>3점</th><th>3점 득점</th><th>총 득점</th><th>리바운드</th><th>어시스트</th><th>스틸</th><th>블록</th><th>파울</th></tr></thead>
+                            <tbody><tr style="font-weight:700;">${totalCells}</tr></tbody>
+                        </table>
+                    </div>
+                </div>
+                <div class="readonly-game-block">
+                    <div class="readonly-game-heading">날짜별 기록</div>
+                    <div style="overflow-x:auto;">
+                        <table class="readonly-table">
+                            <thead><tr><th>날짜</th><th>경기</th>${fields.map(function(field) {
+                                return `<th>${field[0]}</th>`;
+                            }).join("")}</tr></thead>
+                            <tbody>${dailyHtml}</tbody>
+                        </table>
+                    </div>
+                </div>
+            ` : `<div class="game-history-empty">${year}년에 '${historyCell(nickname)}' 닉네임으로 저장된 기록이 없습니다.</div>`}
+        </div>
+    `;
+
+    overlay.addEventListener("click", function(event) {
+        if (event.target === overlay) closePersonalRecordResult();
+    });
+    document.body.appendChild(overlay);
+}
+
+function closePersonalRecordResult() {
+    const overlay = document.getElementById("personalRecordResultOverlay");
+    if (overlay) overlay.remove();
+}
+
+async function confirmPersonalRecord() {
+    const yearSelect = document.getElementById("personalRecordYear");
+    const nameInput = document.getElementById("personalRecordName");
+    const year = yearSelect ? Number(yearSelect.value) : 0;
+    const nickname = nameInput ? nameInput.value.trim() : "";
+
+    if (!year) {
+        alert("년도를 선택해주세요.");
+        return;
+    }
+    if (!nickname) {
+        alert("이름 또는 닉네임을 입력해주세요.");
+        if (nameInput) nameInput.focus();
+        return;
+    }
+
+    const button = document.querySelector("#settingsModal .game-save-confirm");
+    if (button) {
+        button.disabled = true;
+        button.textContent = "조회 중...";
+    }
+
+    try {
+        await loadGameHistoryFromFirebase();
+        updatePersonalRecordYearOptions();
+        const result = collectPersonalRecordStats(year, nickname);
+        closeSettingsDialog();
+        renderPersonalRecordResult(year, nickname, result);
+    } catch (error) {
+        console.error("개인 기록 조회 오류:", error);
+        alert("개인 기록을 불러오지 못했습니다. 잠시 후 다시 시도해주세요.");
+    } finally {
+        if (button) {
+            button.disabled = false;
+            button.textContent = "확인";
+        }
+    }
 }
 
 
