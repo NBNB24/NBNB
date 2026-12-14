@@ -2332,7 +2332,7 @@ body {
 
         <div class="footer">
 
-            NBNB Basketball Record System (version 2.0 by Sins)_2026.12.11
+            NBNB Basketball Record System (version 2.0 by Sins)_2026.12.15
 
         </div>
 
@@ -3903,21 +3903,16 @@ function addMemberDirectoryRows() {
 function toggleMemberDirectoryEdit() {
     const table = document.getElementById("memberDirectoryTable");
     const cols = table?.querySelectorAll("colgroup col");
-    let preservedWidths = null;
+    let preEditVisibleWidths = null;
 
-    // 편집 전 화면의 실제 B~L 열 너비를 측정합니다.
-    // 편집 모드에서는 A열 너비만큼 L열(비고)에서 공간을 확보합니다.
+    // 편집 전 화면은 변경하지 않습니다.
+    // A열이 숨겨져 있을 때 보이는 첫 10개 열(A~J)의 실제 너비를 저장합니다.
     if (!memberDirectoryEditMode && table && cols?.length >= 12) {
         const firstRow = table.querySelector("tbody tr");
-        const cells = firstRow?.children;
-        if (cells?.length >= 12) {
-            preservedWidths = Array.from({ length: 11 }, (_, i) =>
-                cells[i + 1].getBoundingClientRect().width
-            );
-        } else {
-            preservedWidths = Array.from(cols).slice(1, 12).map(col =>
-                col.getBoundingClientRect().width
-            );
+        if (firstRow) {
+            const cells = Array.from(firstRow.children);
+            // 실제 첫 번째 셀(A열)은 숨김 상태이므로, 두 번째 셀부터가 화면의 A열입니다.
+            preEditVisibleWidths = cells.slice(1, 11).map(cell => cell.getBoundingClientRect().width);
         }
     }
 
@@ -3926,22 +3921,23 @@ function toggleMemberDirectoryEdit() {
     renderMemberDirectoryRows();
 
     if (table && cols?.length >= 12) {
-        if (memberDirectoryEditMode && preservedWidths) {
-            // B~K는 편집 전 실제 너비를 그대로 고정하고,
-            // L은 A열 너비(42px)만큼 줄입니다.
+        if (memberDirectoryEditMode && preEditVisibleWidths?.length === 10) {
+            // 편집 모드 A열은 마이너스 아이콘 열입니다.
             cols[0].style.setProperty("width", "42px", "important");
+
+            // 편집 모드 B~K열은 편집 전 화면 A~J열의 너비를 순서대로 그대로 사용합니다.
+            // 즉 B←전 A, C←전 B, ... J←전 I, K←전 J 입니다.
             for (let i = 0; i < 10; i++) {
-                cols[i + 1].style.setProperty("width", `${preservedWidths[i]}px`, "important");
+                cols[i + 1].style.setProperty("width", `${preEditVisibleWidths[i]}px`, "important");
             }
-            const memoWidth = Math.max(40, preservedWidths[10] - 42);
-            cols[11].style.setProperty("width", `${memoWidth}px`, "important");
-        } else {
-            // 편집 종료 시 인라인 너비를 제거해 기존 편집 전 레이아웃을 복원합니다.
+            // L열(비고)은 별도로 변경하지 않습니다.
+        } else if (!memberDirectoryEditMode) {
+            // 편집을 종료하면 편집 모드에서 지정한 너비만 제거하여
+            // 편집 전의 원래 레이아웃을 그대로 복원합니다.
             cols.forEach(col => col.style.removeProperty("width"));
         }
     }
 }
-
 function updateMemberDirectoryEditButton() {
     const button = document.getElementById("memberDirectoryEditButton");
     if (button) button.textContent = memberDirectoryEditMode ? "편집 완료" : "편집";
