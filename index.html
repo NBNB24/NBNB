@@ -2176,6 +2176,14 @@ body {
                 👥 팀 / 선수 관리
             </button>
 
+            <button
+                id="comprehensiveRecordButton"
+                class="menu-button admin-only"
+                onclick="comprehensiveRecord()"
+            >
+                📈 종합기록
+            </button>
+
             <!-- 모든 팀원 사용 가능 -->
             <button
                 class="menu-button"
@@ -2988,6 +2996,17 @@ body {
     </div>
 </div>
 
+<!-- 종합기록 안내 -->
+<div id="comprehensiveRecordModal" class="game-save-modal" style="display:none;">
+    <div class="game-save-dialog" role="dialog" aria-modal="true" aria-labelledby="comprehensiveRecordTitle">
+        <h3 id="comprehensiveRecordTitle">종합기록</h3>
+        <div class="game-save-success-message">현재 준비중입니다.<br>빠른 시일 내 업데이트하겠습니다.</div>
+        <div class="game-save-dialog-actions">
+            <button type="button" class="game-save-confirm" onclick="closeComprehensiveRecordDialog()">닫기</button>
+        </div>
+    </div>
+</div>
+
 <!-- 개인 기록 안내 -->
 <div id="settingsModal" class="game-save-modal" style="display:none;">
     <div class="game-save-dialog" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
@@ -3572,10 +3591,12 @@ function updateAdminMenuState() {
 
     const startButton = document.getElementById("startGameButton");
     const manageButton = document.getElementById("manageTeamButton");
+    const comprehensiveButton = document.getElementById("comprehensiveRecordButton");
     const adminButton = document.getElementById("adminMenuButton");
 
     if (startButton) startButton.style.display = isAdmin ? "block" : "none";
     if (manageButton) manageButton.style.display = isAdmin ? "block" : "none";
+    if (comprehensiveButton) comprehensiveButton.style.display = isAdmin ? "block" : "none";
 
     if (adminButton) {
         adminButton.innerText = isAdmin ? "🔓 운영진 로그아웃" : "🔐 운영진";
@@ -6168,6 +6189,16 @@ function escapeHtml(value) {
         .replace(/'/g, "&#039;");
 }
 
+
+function comprehensiveRecord() {
+    const modal = document.getElementById("comprehensiveRecordModal");
+    if (modal) modal.style.display = "flex";
+}
+
+function closeComprehensiveRecordDialog() {
+    const modal = document.getElementById("comprehensiveRecordModal");
+    if (modal) modal.style.display = "none";
+}
 
 function settings() {
     const modal = document.getElementById("settingsModal");
