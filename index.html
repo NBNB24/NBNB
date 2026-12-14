@@ -1748,8 +1748,9 @@ body {
 .game-history-filter-group {
     display: flex;
     align-items: center;
+    justify-content: center;
     gap: 8px;
-    flex: 0 0 auto;
+    flex: 1 1 auto;
 }
 
 .game-history-month-select {
@@ -1762,6 +1763,8 @@ body {
     color: #fff;
     font-size: 14px;
     font-weight: 600;
+    text-align: center;
+    text-align-last: center;
     outline: none;
     cursor: pointer;
 }
@@ -2158,10 +2161,13 @@ body {
 .member-directory-table tr.member-injured td{background:#ffdede !important;}
 .member-directory-table tr.member-honorary .locked-cell,.member-directory-table tr.member-admin .locked-cell,.member-directory-table tr.member-regular .locked-cell,.member-directory-table tr.member-injured .locked-cell{font-weight:700;}
 .member-directory-table .seq-col{width:42px}.member-directory-table .member-type-col{width:100px}
-/* 편집 전후 표의 열 너비와 정렬은 동일하게 유지하고, 편집 전에는 마이너스 아이콘만 감춥니다. */
+/* 편집 전에는 본문 첫 번째 삭제 칸만 감춰 2칸×40줄로 표시합니다.
+   헤더의 '구분' 셀은 건드리지 않으며, 편집 시에는 삭제 칸이 다시 나타납니다. */
 .member-directory-table thead th:first-child{width:auto !important;min-width:0;overflow:visible;font-size:13px;white-space:nowrap;}
 .member-directory-table tbody td:first-child{width:42px;padding:4px;border:1px solid #aeb8c7;}
-.member-directory-table:not(.member-directory-editing) .member-directory-delete-button{visibility:hidden;}
+.member-directory-table:not(.member-directory-editing) colgroup col:first-child{width:0 !important;}
+.member-directory-table:not(.member-directory-editing) tbody td:first-child{display:none;}
+.member-directory-table.member-directory-editing colgroup col:first-child{width:42px !important;}
 .member-directory-table .year-col{width:78px}.member-directory-table .name-col{width:90px}.member-directory-table .birth-col{width:95px}.member-directory-table .position-col{width:80px}.member-directory-table .activity-col{width:78px}.member-directory-table .number-col{width:70px}.member-directory-table .note-col{width:150px}.member-directory-table .memo-col{width:150px}
 .member-directory-summary{padding:10px 14px 14px;border-top:1px solid #d9dee8;background:#f8fafc;flex-shrink:0;}
 .member-directory-summary-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:7px;margin-bottom:8px;}
@@ -2319,7 +2325,7 @@ body {
 
         <div class="footer">
 
-            NBNB Basketball Record System (version 1.3 by Sins)_2026.12.11
+            NBNB Basketball Record System (version 2.0 by Sins)_2026.12.11
 
         </div>
 
