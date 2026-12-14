@@ -2332,7 +2332,7 @@ body {
 
         <div class="footer">
 
-            NBNB Basketball Record System (version 2.0 by Sins)_2026.12.15
+            NBNB Basketball Record System (version 2.0 by Sins)_2026.12.11
 
         </div>
 
@@ -3905,14 +3905,14 @@ function toggleMemberDirectoryEdit() {
     const cols = table?.querySelectorAll("colgroup col");
     let preEditVisibleWidths = null;
 
-    // 편집 전 화면은 변경하지 않습니다.
-    // A열이 숨겨져 있을 때 보이는 첫 10개 열(A~J)의 실제 너비를 저장합니다.
+    // 편집 전 화면은 전혀 변경하지 않습니다.
+    // 숨겨진 A열(삭제 아이콘 열)을 제외한 화면상 A~K열의 실제 너비를 측정합니다.
     if (!memberDirectoryEditMode && table && cols?.length >= 12) {
         const firstRow = table.querySelector("tbody tr");
         if (firstRow) {
             const cells = Array.from(firstRow.children);
-            // 실제 첫 번째 셀(A열)은 숨김 상태이므로, 두 번째 셀부터가 화면의 A열입니다.
-            preEditVisibleWidths = cells.slice(1, 11).map(cell => cell.getBoundingClientRect().width);
+            // td[0]은 숨겨진 삭제 열입니다. td[1]~td[11]이 편집 전 화면의 A~K열입니다.
+            preEditVisibleWidths = cells.slice(1, 12).map(cell => cell.getBoundingClientRect().width);
         }
     }
 
@@ -3921,19 +3921,21 @@ function toggleMemberDirectoryEdit() {
     renderMemberDirectoryRows();
 
     if (table && cols?.length >= 12) {
-        if (memberDirectoryEditMode && preEditVisibleWidths?.length === 10) {
-            // 편집 모드 A열은 마이너스 아이콘 열입니다.
+        if (memberDirectoryEditMode && preEditVisibleWidths?.length === 11) {
+            // 편집 후 A열은 새로 표시되는 마이너스 아이콘 열입니다.
             cols[0].style.setProperty("width", "42px", "important");
 
-            // 편집 모드 B~K열은 편집 전 화면 A~J열의 너비를 순서대로 그대로 사용합니다.
-            // 즉 B←전 A, C←전 B, ... J←전 I, K←전 J 입니다.
+            // 편집 전 A~J열의 너비를 편집 후 B~K열에 각각 그대로 적용합니다.
+            // 편집 전 K열(비고)의 너비만 새 A열 공간(42px)만큼 줄여
+            // 표 전체 너비가 편집 전과 동일하게 유지되도록 합니다.
             for (let i = 0; i < 10; i++) {
                 cols[i + 1].style.setProperty("width", `${preEditVisibleWidths[i]}px`, "important");
             }
-            // L열(비고)은 별도로 변경하지 않습니다.
+            const preEditMemoWidth = preEditVisibleWidths[10];
+            cols[11].style.setProperty("width", `${Math.max(40, preEditMemoWidth - 42)}px`, "important");
         } else if (!memberDirectoryEditMode) {
-            // 편집을 종료하면 편집 모드에서 지정한 너비만 제거하여
-            // 편집 전의 원래 레이아웃을 그대로 복원합니다.
+            // 편집 종료 시 편집 모드에서만 지정했던 너비를 제거합니다.
+            // 편집 전 화면의 기존 CSS 레이아웃은 그대로 복원됩니다.
             cols.forEach(col => col.style.removeProperty("width"));
         }
     }
