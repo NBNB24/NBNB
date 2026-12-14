@@ -1745,6 +1745,13 @@ body {
     margin: 0;
 }
 
+.game-history-filter-group {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex: 0 0 auto;
+}
+
 .game-history-month-select {
     min-width: 104px;
     height: 38px;
@@ -1769,6 +1776,9 @@ body {
     }
     .game-history-title {
         font-size: 19px !important;
+    }
+    .game-history-filter-group {
+        gap: 6px;
     }
     .game-history-month-select {
         min-width: 92px;
@@ -2151,10 +2161,9 @@ body {
 /* 편집 전에는 삭제 아이콘 열을 숨기고, 편집 모드에서만 표 왼쪽에 공간을 만듭니다. */
 .member-directory-table:not(.member-directory-editing) col:first-child{width:0 !important;}
 .member-directory-table:not(.member-directory-editing) tbody td:first-child{width:0;padding-left:0;padding-right:0;border-left:0;border-right:0;overflow:hidden;font-size:0;}
-/* 상단의 '구분' 제목은 편집 전후 항상 표시합니다. */
-.member-directory-table thead th:first-child{overflow:visible;font-size:13px;}
+/* 구분 영역은 편집 전 2칸, 편집 중 3칸이며 제목은 항상 표시합니다. */
+.member-directory-table thead th:first-child{width:auto !important;min-width:0;overflow:visible;font-size:13px;white-space:nowrap;}
 .member-directory-table.member-directory-editing col:first-child{width:42px !important;}
-.member-directory-table.member-directory-editing th:first-child,
 .member-directory-table.member-directory-editing td:first-child{width:42px;padding:4px;border:1px solid #aeb8c7;}
 .member-directory-table .year-col{width:78px}.member-directory-table .name-col{width:90px}.member-directory-table .birth-col{width:95px}.member-directory-table .position-col{width:80px}.member-directory-table .activity-col{width:78px}.member-directory-table .number-col{width:70px}.member-directory-table .note-col{width:150px}.member-directory-table .memo-col{width:150px}
 .member-directory-summary{padding:10px 14px 14px;border-top:1px solid #d9dee8;background:#f8fafc;flex-shrink:0;}
@@ -2313,7 +2322,7 @@ body {
 
         <div class="footer">
 
-            NBNB Basketball Record System (version 1.7.5 by Sins)_2026.12.15
+            NBNB Basketball Record System (version 1.3 by Sins)_2026.12.11
 
         </div>
 
@@ -3137,7 +3146,7 @@ body {
     <div class="member-directory-table-wrap">
       <table class="member-directory-table" id="memberDirectoryTable">
         <colgroup><col class="seq-col"><col class="seq-col"><col class="seq-col"><col class="member-type-col"><col class="year-col"><col class="name-col"><col class="birth-col"><col class="position-col"><col class="activity-col"><col class="number-col"><col class="note-col"><col class="memo-col"></colgroup>
-        <thead><tr><th colspan="3">구분</th><th>회원구분</th><th>가입년도</th><th>이름</th><th>생년월일</th><th>포지션</th><th>활동여부</th><th>등번호</th><th>특이사항</th><th>비고</th></tr></thead>
+        <thead><tr><th id="memberDirectoryCategoryHeader" colspan="2">구분</th><th>회원구분</th><th>가입년도</th><th>이름</th><th>생년월일</th><th>포지션</th><th>활동여부</th><th>등번호</th><th>특이사항</th><th>비고</th></tr></thead>
         <tbody id="memberDirectoryBody"></tbody>
       </table>
     </div>
@@ -3938,6 +3947,8 @@ function renderMemberDirectoryRows() {
     if (!body) return;
     const table = document.getElementById("memberDirectoryTable");
     if (table) table.classList.toggle("member-directory-editing", memberDirectoryEditMode);
+    const categoryHeader = document.getElementById("memberDirectoryCategoryHeader");
+    if (categoryHeader) categoryHeader.colSpan = memberDirectoryEditMode ? 3 : 2;
     body.innerHTML = memberDirectoryRows.map((r, i) => {
         const categoryIndex = r.type ? memberDirectoryRows.slice(0, i + 1).filter(x => x.type === r.type).length : "";
         const opts = ["", "명예회원", "운영진", "정회원"].map(v => `<option value="${v}" ${r.type === v ? "selected" : ""}>${v || "선택"}</option>`).join("");
@@ -6617,6 +6628,7 @@ function gameHistory() {
         <div class="game-history-dialog">
             <div class="game-history-title-row">
                 <h3 class="game-history-title" id="gameHistoryTitle">2026 <span id="historyNbnbUnlock" onclick="handleHistoryNbnbClick(event)">NBNB</span> 경기 기록</h3>
+                <div class="game-history-filter-group">
                 <select id="gameHistoryYearSelect" class="game-history-month-select" aria-label="년도 선택"></select>
                 <select id="gameHistoryMonthSelect" class="game-history-month-select" aria-label="월 선택">
                     <option value="0">월 선택</option>
@@ -6633,6 +6645,7 @@ function gameHistory() {
                     <option value="11">11월</option>
                     <option value="12">12월</option>
                 </select>
+                </div>
             </div>
             <div id="gameHistoryList"></div>
             <button type="button" class="game-history-close" onclick="closeGameHistory()">닫기</button>
