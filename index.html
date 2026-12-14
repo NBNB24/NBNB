@@ -2174,8 +2174,10 @@ body {
 .member-directory-table.member-directory-editing thead th:first-child{width:auto !important;min-width:0;max-width:none;box-sizing:border-box;}
 .member-directory-table:not(.member-directory-editing) .member-directory-delete-button{display:none;}
 .member-directory-table .year-col{width:78px}.member-directory-table .name-col{width:90px}.member-directory-table .birth-col{width:95px}.member-directory-table .position-col{width:80px}.member-directory-table .activity-col{width:78px}.member-directory-table .number-col{width:70px}.member-directory-table .note-col{width:150px}.member-directory-table .memo-col{width:150px}
-/* 편집 모드에서만 A열(42px)을 표시하고, A~K열 너비는 유지한 채 L열에서 같은 폭을 확보합니다. */
-.member-directory-table.member-directory-editing .memo-col{width:108px !important;}
+/* 편집 모드는 기기별 화면 폭에 따라 열이 재분배되지 않도록 고정 폭을 사용합니다.
+   편집 전 화면의 CSS/레이아웃은 그대로 두고, 편집 중에만 표 너비를 1120px로 고정합니다. */
+.member-directory-table.member-directory-editing{width:1120px !important;min-width:1120px !important;max-width:1120px !important;}
+.member-directory-table.member-directory-editing col.memo-col{width:108px !important;}
 .member-directory-summary{padding:10px 14px 14px;border-top:1px solid #d9dee8;background:#f8fafc;flex-shrink:0;}
 .member-directory-summary-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:7px;margin-bottom:8px;}
 .member-directory-stat{border:1px solid #d5dce6;background:#fff;border-radius:7px;padding:6px 8px;display:flex;justify-content:center;align-items:center;gap:8px;font-size:13px;text-align:center;}
@@ -2332,7 +2334,7 @@ body {
 
         <div class="footer">
 
-            NBNB Basketball Record System (version 2.0 by Sins)_2026.12.11
+            NBNB Basketball Record System (version 2.0 by Sins)_2026.12.15
 
         </div>
 
@@ -3902,58 +3904,22 @@ function addMemberDirectoryRows() {
 
 function toggleMemberDirectoryEdit() {
     const table = document.getElementById("memberDirectoryTable");
-    const cols = table?.querySelectorAll("colgroup col");
-    let preEditWidths = null;
-    let preEditTableWidth = 0;
 
-    // 편집 전 화면은 절대 변경하지 않습니다.
-    // 실제 화면에 표시된 셀(B~L)의 렌더링 너비를 기준값으로 읽습니다.
-    // 숨겨진 A열의 col 너비를 읽으면 브라우저별로 잘못된 값이 나올 수 있어
-    // 반드시 첫 번째 데이터 행의 실제 셀 너비를 사용합니다.
-    if (!memberDirectoryEditMode && table && cols?.length === 12) {
-        preEditTableWidth = table.getBoundingClientRect().width;
-        const firstRow = table.querySelector("tbody tr");
-        const cells = firstRow ? Array.from(firstRow.children) : [];
-        if (cells.length === 12) {
-            preEditWidths = cells.slice(1, 12).map(cell => cell.getBoundingClientRect().width);
-        }
-    }
-
+    // 편집 전 화면은 기존 CSS와 너비 계산을 그대로 유지합니다.
+    // 편집 모드에서는 CSS가 표 전체를 1120px로 고정하고,
+    // 새 삭제 열(42px)과 비고 열(108px)을 일관되게 적용합니다.
     memberDirectoryEditMode = !memberDirectoryEditMode;
     updateMemberDirectoryEditButton();
     renderMemberDirectoryRows();
 
-    if (!table || cols?.length !== 12) return;
-
-    if (memberDirectoryEditMode && preEditWidths?.length === 11 &&
-        preEditWidths.every(width => Number.isFinite(width) && width > 0)) {
-        // 편집 후 A열에 삭제 버튼을 표시합니다.
-        // 편집 전 B~K의 실제 너비를 편집 후 C~L이 아니라 B~K에 대응시키며,
-        // 편집 전 표시 열은 편집 후 한 칸씩 오른쪽으로 이동합니다:
-        // 편집 전 A~J(화면상 첫 10개 열) -> 편집 후 B~K.
-        // 새 A열의 42px는 비고(L열)에서만 확보합니다.
-        cols[0].style.setProperty("width", "42px", "important");
-        for (let i = 0; i < 10; i++) {
-            cols[i + 1].style.setProperty("width", `${preEditWidths[i]}px`, "important");
-        }
-        cols[11].style.setProperty(
-            "width",
-            `${Math.max(1, preEditWidths[10] - 42)}px`,
-            "important"
-        );
-        // 새 A열이 생겨도 표 전체 너비는 편집 전과 동일하게 유지합니다.
-        if (preEditTableWidth > 0) {
-            table.style.setProperty("width", `${preEditTableWidth}px`, "important");
-        }
-    } else if (!memberDirectoryEditMode) {
-        // 편집 종료 시 편집 모드에서만 지정한 너비를 제거합니다.
-        // 첫 화면의 CSS 및 레이아웃은 변경하지 않습니다.
-        cols.forEach(col => {
+    // 편집 종료 시 인라인 스타일을 남기지 않아 초기 화면으로 복귀합니다.
+    if (table && !memberDirectoryEditMode) {
+        table.style.removeProperty("width");
+        table.querySelectorAll("col").forEach(col => {
             col.style.removeProperty("width");
             col.style.removeProperty("min-width");
             col.style.removeProperty("max-width");
         });
-        table.style.removeProperty("width");
     }
 }
 function updateMemberDirectoryEditButton() {
