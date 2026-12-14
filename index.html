@@ -2158,13 +2158,10 @@ body {
 .member-directory-table tr.member-injured td{background:#ffdede !important;}
 .member-directory-table tr.member-honorary .locked-cell,.member-directory-table tr.member-admin .locked-cell,.member-directory-table tr.member-regular .locked-cell,.member-directory-table tr.member-injured .locked-cell{font-weight:700;}
 .member-directory-table .seq-col{width:42px}.member-directory-table .member-type-col{width:100px}
-/* 편집 전에는 삭제 아이콘 열을 숨기고, 편집 모드에서만 표 왼쪽에 공간을 만듭니다. */
-.member-directory-table:not(.member-directory-editing) col:first-child{width:0 !important;}
-.member-directory-table:not(.member-directory-editing) tbody td:first-child{width:0;padding-left:0;padding-right:0;border-left:0;border-right:0;overflow:hidden;font-size:0;}
-/* 구분 영역은 편집 전 2칸, 편집 중 3칸이며 제목은 항상 표시합니다. */
+/* 편집 전후 표의 열 너비와 정렬은 동일하게 유지하고, 편집 전에는 마이너스 아이콘만 감춥니다. */
 .member-directory-table thead th:first-child{width:auto !important;min-width:0;overflow:visible;font-size:13px;white-space:nowrap;}
-.member-directory-table.member-directory-editing col:first-child{width:42px !important;}
-.member-directory-table.member-directory-editing td:first-child{width:42px;padding:4px;border:1px solid #aeb8c7;}
+.member-directory-table tbody td:first-child{width:42px;padding:4px;border:1px solid #aeb8c7;}
+.member-directory-table:not(.member-directory-editing) .member-directory-delete-button{visibility:hidden;}
 .member-directory-table .year-col{width:78px}.member-directory-table .name-col{width:90px}.member-directory-table .birth-col{width:95px}.member-directory-table .position-col{width:80px}.member-directory-table .activity-col{width:78px}.member-directory-table .number-col{width:70px}.member-directory-table .note-col{width:150px}.member-directory-table .memo-col{width:150px}
 .member-directory-summary{padding:10px 14px 14px;border-top:1px solid #d9dee8;background:#f8fafc;flex-shrink:0;}
 .member-directory-summary-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:7px;margin-bottom:8px;}
@@ -2322,7 +2319,7 @@ body {
 
         <div class="footer">
 
-            NBNB Basketball Record System (version 1.3 by Sins)_2026.12.11
+            NBNB Basketball Record System (version 1.7.7 by Sins)_2026.12.15
 
         </div>
 
@@ -3948,7 +3945,7 @@ function renderMemberDirectoryRows() {
     const table = document.getElementById("memberDirectoryTable");
     if (table) table.classList.toggle("member-directory-editing", memberDirectoryEditMode);
     const categoryHeader = document.getElementById("memberDirectoryCategoryHeader");
-    if (categoryHeader) categoryHeader.colSpan = memberDirectoryEditMode ? 3 : 2;
+    if (categoryHeader) categoryHeader.colSpan = 3;
     body.innerHTML = memberDirectoryRows.map((r, i) => {
         const categoryIndex = r.type ? memberDirectoryRows.slice(0, i + 1).filter(x => x.type === r.type).length : "";
         const opts = ["", "명예회원", "운영진", "정회원"].map(v => `<option value="${v}" ${r.type === v ? "selected" : ""}>${v || "선택"}</option>`).join("");
