@@ -2174,6 +2174,8 @@ body {
 .member-directory-table.member-directory-editing thead th:first-child{width:auto !important;min-width:0;max-width:none;box-sizing:border-box;}
 .member-directory-table:not(.member-directory-editing) .member-directory-delete-button{display:none;}
 .member-directory-table .year-col{width:78px}.member-directory-table .name-col{width:90px}.member-directory-table .birth-col{width:95px}.member-directory-table .position-col{width:80px}.member-directory-table .activity-col{width:78px}.member-directory-table .number-col{width:70px}.member-directory-table .note-col{width:150px}.member-directory-table .memo-col{width:150px}
+/* 편집 모드에서만 A열(42px)을 표시하고, A~K열 너비는 유지한 채 L열에서 같은 폭을 확보합니다. */
+.member-directory-table.member-directory-editing .memo-col{width:108px !important;}
 .member-directory-summary{padding:10px 14px 14px;border-top:1px solid #d9dee8;background:#f8fafc;flex-shrink:0;}
 .member-directory-summary-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:7px;margin-bottom:8px;}
 .member-directory-stat{border:1px solid #d5dce6;background:#fff;border-radius:7px;padding:6px 8px;display:flex;justify-content:center;align-items:center;gap:8px;font-size:13px;text-align:center;}
