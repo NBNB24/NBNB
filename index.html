@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ko">
+<html lang="
 
 <head>
 
@@ -2205,6 +2205,19 @@ body {
 .comprehensive-record-message{padding:8px 0;color:#9da3ae;text-align:center;font-size:13px;flex-shrink:0;}
 @media(max-width:700px){.comprehensive-record-overlay{padding:3px}.comprehensive-record-panel{width:100%;height:98vh;border-radius:7px;padding:10px}.comprehensive-record-toolbar{padding:4px 0 10px}.comprehensive-record-toolbar h2{font-size:17px}.comprehensive-record-toolbar-actions select,.comprehensive-record-toolbar-actions button{height:34px;padding:0 8px;font-size:13px}}
 
+
+
+/* 운영진 설정 */
+.admin-settings-dialog{max-width:460px;}
+.admin-settings-section{padding:13px 0;border-bottom:1px solid #e1e5eb;}
+.admin-settings-section-title{font-size:14px;font-weight:800;color:#172033;margin-bottom:10px;}
+.admin-settings-section-title span{font-size:12px;font-weight:500;color:#667085;}
+.admin-settings-check-row{display:flex;align-items:center;gap:9px;font-size:14px;color:#172033;cursor:pointer;}
+.admin-settings-check-row input{width:18px;height:18px;accent-color:#f58220;}
+.admin-settings-credential-buttons{display:flex;gap:9px;}
+.admin-settings-credential-buttons button{flex:1;min-height:42px;border:1px solid #cbd2df;border-radius:8px;background:#f7f8fa;color:#172033;font-weight:700;cursor:pointer;}
+.admin-settings-save-status{min-height:18px;margin-top:9px;font-size:12px;color:#667085;}
+
 </style>
 
 <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
@@ -3197,6 +3210,53 @@ body {
     </div>
 </div>
 
+<!-- 운영진 설정 -->
+<div id="adminSettingsModal" class="game-save-modal" style="display:none;">
+    <div class="game-save-dialog admin-settings-dialog" role="dialog" aria-modal="true" aria-labelledby="adminSettingsTitle">
+        <h3 id="adminSettingsTitle">설정</h3>
+
+        <section class="admin-settings-section">
+            <div class="admin-settings-section-title">개인기록 보기 권한 <span>(체크 시 보기 제한)</span></div>
+            <label class="admin-settings-check-row" for="restrictPersonalRecord">
+                <input type="checkbox" id="restrictPersonalRecord">
+                <span>회원</span>
+            </label>
+        </section>
+
+        <section class="admin-settings-section">
+            <div class="admin-settings-section-title">경기기록 보기 제한 <span>(체크 시 보기 제한)</span></div>
+            <label class="admin-settings-check-row" for="restrictGameHistory">
+                <input type="checkbox" id="restrictGameHistory">
+                <span>회원</span>
+            </label>
+        </section>
+
+        <section class="admin-settings-section">
+            <div class="admin-settings-section-title">운영진 로그인 변경</div>
+            <div class="admin-settings-credential-buttons">
+                <button type="button" class="game-save-cancel" onclick="openAdminCredentialWindow('id')">아이디 변경</button>
+                <button type="button" class="game-save-cancel" onclick="openAdminCredentialWindow('password')">비밀번호 변경</button>
+            </div>
+        </section>
+
+        <div id="adminSettingsSaveStatus" class="admin-settings-save-status" aria-live="polite"></div>
+        <div class="game-save-dialog-actions">
+            <button type="button" class="game-save-confirm" onclick="closeAdminSettings()">닫기</button>
+        </div>
+    </div>
+</div>
+
+<!-- 운영진 아이디/비밀번호 변경 창: 세부 변경 절차는 다음 단계에서 연결 -->
+<div id="adminCredentialModal" class="game-save-modal" style="display:none;">
+    <div class="game-save-dialog" role="dialog" aria-modal="true" aria-labelledby="adminCredentialTitle">
+        <h3 id="adminCredentialTitle">운영진 로그인 변경</h3>
+        <div id="adminCredentialMessage" class="game-save-success-message">변경 절차를 설정할 준비가 되었습니다.</div>
+        <div class="game-save-dialog-actions">
+            <button type="button" class="game-save-cancel" onclick="closeAdminCredentialWindow()">닫기</button>
+        </div>
+    </div>
+</div>
+
 <!-- 경기 기록 저장 완료 -->
 <div id="gameSaveSuccessModal" class="game-save-modal" style="display:none;">
     <div class="game-save-dialog" role="dialog" aria-modal="true" aria-labelledby="gameSaveSuccessTitle">
@@ -3380,7 +3440,8 @@ function getMergedHistoryRows(record, game, quarterNumber, teamName) {
     return merged;
 }
 
-function showSavedGameRecord(recordId) {
+async function showSavedGameRecord(recordId) {
+    if (!(await requireRecordViewPermission("restrictGameHistory", "경기기록"))) return;
     const record = getSavedHistoryRecord(recordId);
     if (!record || !record.data) {
         console.warn('저장된 경기 기록을 찾을 수 없습니다:', recordId);
@@ -4066,9 +4127,143 @@ function downloadMemberDirectory() {
     setTimeout(() => URL.revokeObjectURL(url), 3000);
 }
 
-function openAdminSettings() {
-    showAdminMenuPlaceholder("운영진 설정 기능은 준비 중입니다.");
+const NBNB_ACCESS_SETTINGS_DOC_ID = "accessControl";
+const NBNB_ACCESS_SETTINGS_STORAGE_KEY = "nbnbAccessSettings_v1";
+window.nbnbAccessSettings = window.nbnbAccessSettings || {
+    restrictPersonalRecord: false,
+    restrictGameHistory: false
+};
+let nbnbAccessSettingsLoadPromise = null;
+let nbnbAccessSettingsSavePromise = Promise.resolve();
+
+function applyNbnbAccessSettings(settings) {
+    window.nbnbAccessSettings = {
+        restrictPersonalRecord: !!(settings && settings.restrictPersonalRecord),
+        restrictGameHistory: !!(settings && settings.restrictGameHistory)
+    };
+    const personal = document.getElementById("restrictPersonalRecord");
+    const history = document.getElementById("restrictGameHistory");
+    if (personal) personal.checked = window.nbnbAccessSettings.restrictPersonalRecord;
+    if (history) history.checked = window.nbnbAccessSettings.restrictGameHistory;
 }
+
+async function ensureAccessSettingsLoaded(forceReload) {
+    if (nbnbAccessSettingsLoadPromise && !forceReload) return nbnbAccessSettingsLoadPromise;
+
+    nbnbAccessSettingsLoadPromise = (async function() {
+        try {
+            const local = JSON.parse(localStorage.getItem(NBNB_ACCESS_SETTINGS_STORAGE_KEY) || "null");
+            if (local) applyNbnbAccessSettings(local);
+        } catch (error) {
+            console.warn("로컬 권한 설정을 읽지 못했습니다.", error);
+        }
+
+        if (window.firebaseDB && window.firebaseFirestore) {
+            try {
+                const { doc, getDoc } = window.firebaseFirestore;
+                const snapshot = await getDoc(doc(window.firebaseDB, "appSettings", NBNB_ACCESS_SETTINGS_DOC_ID));
+                if (snapshot.exists()) {
+                    const cloudSettings = snapshot.data();
+                    applyNbnbAccessSettings(cloudSettings);
+                    localStorage.setItem(NBNB_ACCESS_SETTINGS_STORAGE_KEY, JSON.stringify(window.nbnbAccessSettings));
+                }
+            } catch (error) {
+                console.warn("Firebase 권한 설정을 불러오지 못했습니다. 기기 저장본을 사용합니다.", error);
+            }
+        }
+        return window.nbnbAccessSettings;
+    })();
+
+    return nbnbAccessSettingsLoadPromise;
+}
+
+async function saveNbnbAccessSettings() {
+    const personal = document.getElementById("restrictPersonalRecord");
+    const history = document.getElementById("restrictGameHistory");
+    const next = {
+        restrictPersonalRecord: !!(personal && personal.checked),
+        restrictGameHistory: !!(history && history.checked),
+        updatedAt: new Date().toISOString()
+    };
+    applyNbnbAccessSettings(next);
+    localStorage.setItem(NBNB_ACCESS_SETTINGS_STORAGE_KEY, JSON.stringify(window.nbnbAccessSettings));
+
+    const status = document.getElementById("adminSettingsSaveStatus");
+    if (status) status.textContent = "저장 중...";
+
+    nbnbAccessSettingsSavePromise = nbnbAccessSettingsSavePromise.then(async function() {
+        if (window.firebaseDB && window.firebaseFirestore) {
+            try {
+                const { doc, setDoc } = window.firebaseFirestore;
+                await setDoc(
+                    doc(window.firebaseDB, "appSettings", NBNB_ACCESS_SETTINGS_DOC_ID),
+                    next,
+                    { merge: true }
+                );
+                if (status) status.textContent = "모든 기기에 적용되도록 저장되었습니다.";
+                return true;
+            } catch (error) {
+                console.error("Firebase 권한 설정 저장 오류:", error);
+                if (status) status.textContent = "이 기기에는 저장했지만 클라우드 저장에 실패했습니다.";
+                return false;
+            }
+        }
+        if (status) status.textContent = "이 기기에 저장되었습니다. Firebase 연결 후 다른 기기와 동기화됩니다.";
+        return true;
+    });
+
+    return nbnbAccessSettingsSavePromise;
+}
+
+async function openAdminSettings() {
+    if (!requireAdminAccess()) return;
+    const modal = document.getElementById("adminSettingsModal");
+    if (!modal) return;
+    await ensureAccessSettingsLoaded(true);
+    applyNbnbAccessSettings(window.nbnbAccessSettings);
+    const status = document.getElementById("adminSettingsSaveStatus");
+    if (status) status.textContent = "";
+    modal.style.display = "flex";
+}
+
+function closeAdminSettings() {
+    const modal = document.getElementById("adminSettingsModal");
+    if (modal) modal.style.display = "none";
+}
+
+function openAdminCredentialWindow(kind) {
+    const title = document.getElementById("adminCredentialTitle");
+    const message = document.getElementById("adminCredentialMessage");
+    if (title) title.textContent = kind === "id" ? "운영진 아이디 변경" : "운영진 비밀번호 변경";
+    if (message) message.textContent = kind === "id"
+        ? "아이디 변경 창입니다. 변경할 아이디 입력 및 확인 절차는 다음 단계에서 연결하겠습니다."
+        : "비밀번호 변경 창입니다. 현재 비밀번호 확인 및 새 비밀번호 설정 절차는 다음 단계에서 연결하겠습니다.";
+    const modal = document.getElementById("adminCredentialModal");
+    if (modal) modal.style.display = "flex";
+}
+
+function closeAdminCredentialWindow() {
+    const modal = document.getElementById("adminCredentialModal");
+    if (modal) modal.style.display = "none";
+}
+
+function isAccessRestricted(key) {
+    return !!(window.nbnbAccessSettings && window.nbnbAccessSettings[key] && !window.nbnbAdminUser);
+}
+
+async function requireRecordViewPermission(key, label) {
+    await ensureAccessSettingsLoaded();
+    if (!isAccessRestricted(key)) return true;
+    alert(`${label}은(는) 운영진 로그인 후 이용할 수 있습니다.`);
+    return false;
+}
+
+
+document.addEventListener("change", function(event) {
+    if (event.target && (event.target.id === "restrictPersonalRecord" || event.target.id === "restrictGameHistory")) {
+        saveNbnbAccessSettings();
+    }
+});
 
 function showAdminMenuPlaceholder(message) {
     const modal = document.getElementById("adminMenuPlaceholderModal");
@@ -6642,7 +6837,8 @@ async function loadGameHistoryFromFirebase() {
     }
 }
 
-function gameHistory() {
+async function gameHistory() {
+    if (!(await requireRecordViewPermission("restrictGameHistory", "경기기록"))) return;
     const existing = document.getElementById("gameHistoryOverlay");
     if (existing) existing.remove();
 
@@ -6895,7 +7091,8 @@ function updatePersonalRecordYearOptions() {
     select.value = String(years.has(selected) ? selected : currentYear);
 }
 
-function settings() {
+async function settings() {
+    if (!(await requireRecordViewPermission("restrictPersonalRecord", "개인기록"))) return;
     const modal = document.getElementById("settingsModal");
     if (!modal) return;
 
@@ -7078,6 +7275,10 @@ function closePersonalRecordResult() {
 }
 
 async function confirmPersonalRecord() {
+    if (!(await requireRecordViewPermission("restrictPersonalRecord", "개인기록"))) {
+        closeSettingsDialog();
+        return;
+    }
     const yearSelect = document.getElementById("personalRecordYear");
     const nameInput = document.getElementById("personalRecordName");
     const year = yearSelect ? Number(yearSelect.value) : 0;
@@ -8210,6 +8411,18 @@ onAuthStateChanged(auth, function(user) {
 
     if (typeof updateAdminMenuState === "function") {
         updateAdminMenuState();
+    }
+    if (!user) {
+        if (window.nbnbAccessSettings && window.nbnbAccessSettings.restrictGameHistory) {
+            const historyOverlay = document.getElementById("gameHistoryOverlay");
+            const historyDetail = document.getElementById("gameHistoryViewOverlay");
+            if (historyOverlay) historyOverlay.remove();
+            if (historyDetail) historyDetail.remove();
+        }
+        if (window.nbnbAccessSettings && window.nbnbAccessSettings.restrictPersonalRecord) {
+            closeSettingsDialog();
+            closePersonalRecordResult();
+        }
     }
 
     console.log(user
