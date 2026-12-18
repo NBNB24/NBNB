@@ -2347,7 +2347,7 @@ body {
 
         <div class="footer">
 
-            NBNB Basketball Record System (version 2.0 by Sins)_2026.12.11
+            NBNB Basketball Record System (version 2.0 by Sins)_2026.12.18
 
         </div>
 
@@ -3246,24 +3246,32 @@ body {
     </div>
 </div>
 
-<!-- 운영진 아이디 변경 및 현재 비밀번호 확인 -->
+<!-- 운영진 아이디 / 비밀번호 변경 -->
 <div id="adminCredentialModal" class="game-save-modal" style="display:none;">
     <div class="game-save-dialog" role="dialog" aria-modal="true" aria-labelledby="adminCredentialTitle">
-        <h3 id="adminCredentialTitle">운영진 아이디 변경</h3>
-        <div id="adminCredentialIdStep">
+        <h3 id="adminCredentialTitle">운영진 계정 변경</h3>
+        <div id="adminCredentialIdStep" style="display:none;">
             <label for="adminCurrentLoginId" style="display:block;margin:12px 0 6px;font-weight:700;">현재 아이디</label>
             <input id="adminCurrentLoginId" type="text" readonly style="width:100%;box-sizing:border-box;padding:11px;border:1px solid #cbd2df;border-radius:8px;background:#f2f4f7;color:#344054;">
             <label for="adminNewLoginId" style="display:block;margin:12px 0 6px;font-weight:700;">변경할 아이디</label>
             <input id="adminNewLoginId" type="text" maxlength="80" autocomplete="off" placeholder="변경할 아이디 입력" style="width:100%;box-sizing:border-box;padding:11px;border:1px solid #cbd2df;border-radius:8px;">
         </div>
         <div id="adminCredentialPasswordStep" style="display:none;">
-            <div class="game-save-success-message" style="margin:8px 0 12px;">현재 비밀번호를 입력하세요.</div>
+            <div class="game-save-success-message" style="margin:8px 0 12px;">아이디 변경을 위해 현재 운영진 비밀번호를 입력하세요.</div>
             <input id="adminCurrentLoginPassword" type="password" autocomplete="current-password" placeholder="현재 비밀번호" style="width:100%;box-sizing:border-box;padding:11px;border:1px solid #cbd2df;border-radius:8px;">
+        </div>
+        <div id="adminPasswordChangeStep" style="display:none;">
+            <label for="adminPasswordCurrent" style="display:block;margin:12px 0 6px;font-weight:700;">현재 비밀번호</label>
+            <input id="adminPasswordCurrent" type="password" autocomplete="current-password" placeholder="현재 로그인 비밀번호" style="width:100%;box-sizing:border-box;padding:11px;border:1px solid #cbd2df;border-radius:8px;">
+            <label for="adminPasswordNew" style="display:block;margin:12px 0 6px;font-weight:700;">새 비밀번호</label>
+            <input id="adminPasswordNew" type="password" autocomplete="new-password" placeholder="새 비밀번호 (6자 이상)" style="width:100%;box-sizing:border-box;padding:11px;border:1px solid #cbd2df;border-radius:8px;">
+            <label for="adminPasswordConfirm" style="display:block;margin:12px 0 6px;font-weight:700;">새 비밀번호 확인</label>
+            <input id="adminPasswordConfirm" type="password" autocomplete="new-password" placeholder="새 비밀번호 다시 입력" style="width:100%;box-sizing:border-box;padding:11px;border:1px solid #cbd2df;border-radius:8px;">
         </div>
         <div id="adminCredentialError" role="alert" style="min-height:18px;margin-top:9px;color:#d92d20;font-size:13px;"></div>
         <div class="game-save-dialog-actions">
             <button type="button" class="game-save-cancel" onclick="closeAdminCredentialWindow()">취소</button>
-            <button id="adminCredentialConfirmButton" type="button" class="game-save-confirm" onclick="advanceAdminIdChange()">확인</button>
+            <button id="adminCredentialConfirmButton" type="button" class="game-save-confirm" onclick="submitAdminCredentialChange()">확인</button>
         </div>
     </div>
 </div>
@@ -4243,125 +4251,148 @@ function closeAdminSettings() {
 }
 
 function openAdminCredentialWindow(kind) {
-    const title = document.getElementById("adminCredentialTitle");
-    const idStep = document.getElementById("adminCredentialIdStep");
-    const passwordStep = document.getElementById("adminCredentialPasswordStep");
-    const confirmButton = document.getElementById("adminCredentialConfirmButton");
-    const error = document.getElementById("adminCredentialError");
-    const modal = document.getElementById("adminCredentialModal");
-
-    if (kind !== "id") {
-        if (title) title.textContent = "운영진 비밀번호 변경";
-        if (error) error.textContent = "비밀번호 변경 절차는 다음 단계에서 연결하겠습니다.";
-        if (idStep) idStep.style.display = "none";
-        if (passwordStep) passwordStep.style.display = "none";
-        if (confirmButton) confirmButton.style.display = "none";
-        if (modal) modal.style.display = "flex";
-        return;
-    }
-
-    if (!window.nbnbAdminUser) {
+    const user = window.nbnbAdminUser;
+    if (!user) {
         alert("운영진 로그인 후 이용해주세요.");
         return;
     }
-    if (title) title.textContent = "운영진 아이디 변경";
-    if (idStep) idStep.style.display = "block";
-    if (passwordStep) passwordStep.style.display = "none";
-    if (confirmButton) { confirmButton.style.display = "inline-block"; confirmButton.textContent = "확인"; }
-    if (error) error.textContent = "";
-    const email = String(window.nbnbAdminUser.email || "");
-    const currentId = email.endsWith("@nbnb-admin.local") ? email.slice(0, -"@nbnb-admin.local".length) : email;
-    const currentInput = document.getElementById("adminCurrentLoginId");
-    const newInput = document.getElementById("adminNewLoginId");
-    const passwordInput = document.getElementById("adminCurrentLoginPassword");
-    if (currentInput) currentInput.value = currentId;
-    if (newInput) newInput.value = "";
-    if (passwordInput) passwordInput.value = "";
-    if (modal) modal.style.display = "flex";
-    setTimeout(() => { if (newInput) newInput.focus(); }, 30);
-}
 
-async function advanceAdminIdChange() {
+    window.nbnbCredentialChangeKind = kind === "password" ? "password" : "id";
+    const title = document.getElementById("adminCredentialTitle");
     const idStep = document.getElementById("adminCredentialIdStep");
-    const passwordStep = document.getElementById("adminCredentialPasswordStep");
+    const idPasswordStep = document.getElementById("adminCredentialPasswordStep");
+    const passwordChangeStep = document.getElementById("adminPasswordChangeStep");
     const confirmButton = document.getElementById("adminCredentialConfirmButton");
     const error = document.getElementById("adminCredentialError");
-    const newInput = document.getElementById("adminNewLoginId");
-    const passwordInput = document.getElementById("adminCurrentLoginPassword");
+    const modal = document.getElementById("adminCredentialModal");
+    const email = String(user.email || "");
+    const currentId = email.endsWith("@nbnb-admin.local") ? email.slice(0, -"@nbnb-admin.local".length) : email;
+
+    if (title) title.textContent = window.nbnbCredentialChangeKind === "password" ? "운영진 비밀번호 변경" : "운영진 아이디 변경";
+    if (idStep) idStep.style.display = window.nbnbCredentialChangeKind === "id" ? "block" : "none";
+    if (idPasswordStep) idPasswordStep.style.display = "none";
+    if (passwordChangeStep) passwordChangeStep.style.display = window.nbnbCredentialChangeKind === "password" ? "block" : "none";
+    if (confirmButton) { confirmButton.style.display = "inline-block"; confirmButton.disabled = false; confirmButton.textContent = window.nbnbCredentialChangeKind === "password" ? "비밀번호 변경" : "확인"; }
     if (error) error.textContent = "";
 
-    // 1단계: 변경할 아이디 입력 후 현재 비밀번호 확인 단계로 이동합니다.
-    if (idStep && idStep.style.display !== "none") {
-        const newId = newInput ? newInput.value.trim() : "";
-        if (!newId) { if (error) error.textContent = "변경할 아이디를 입력해주세요."; return; }
-        if (/\s/.test(newId)) { if (error) error.textContent = "아이디에는 공백을 사용할 수 없습니다."; return; }
-        const currentEmail = String(window.nbnbAdminUser && window.nbnbAdminUser.email || "");
-        const currentId = currentEmail.endsWith("@nbnb-admin.local") ? currentEmail.slice(0, -"@nbnb-admin.local".length) : currentEmail;
-        if (newId === currentId) { if (error) error.textContent = "현재 아이디와 다른 아이디를 입력해주세요."; return; }
-        idStep.style.display = "none";
-        if (passwordStep) passwordStep.style.display = "block";
-        if (confirmButton) confirmButton.textContent = "아이디 변경";
-        if (passwordInput) { passwordInput.value = ""; passwordInput.focus(); }
+    const currentInput = document.getElementById("adminCurrentLoginId");
+    const newInput = document.getElementById("adminNewLoginId");
+    if (currentInput) currentInput.value = currentId;
+    if (newInput) newInput.value = "";
+    ["adminCurrentLoginPassword", "adminPasswordCurrent", "adminPasswordNew", "adminPasswordConfirm"].forEach(id => {
+        const input = document.getElementById(id);
+        if (input) input.value = "";
+    });
+    if (modal) modal.style.display = "flex";
+    setTimeout(() => {
+        const focusTarget = window.nbnbCredentialChangeKind === "password" ? document.getElementById("adminPasswordCurrent") : newInput;
+        if (focusTarget) focusTarget.focus();
+    }, 30);
+}
+
+async function submitAdminCredentialChange() {
+    const kind = window.nbnbCredentialChangeKind || "id";
+    const user = window.nbnbAdminUser;
+    const confirmButton = document.getElementById("adminCredentialConfirmButton");
+    const error = document.getElementById("adminCredentialError");
+    const idStep = document.getElementById("adminCredentialIdStep");
+    const idPasswordStep = document.getElementById("adminCredentialPasswordStep");
+    if (error) error.textContent = "";
+
+    if (!user || !user.email) {
+        if (error) error.textContent = "운영진 로그인 상태를 확인할 수 없습니다. 다시 로그인해주세요.";
         return;
     }
 
-    // 2단계: 현재 비밀번호로 재인증한 뒤 Firebase 로그인 이메일(아이디)을 변경합니다.
-    const user = window.nbnbAdminUser;
-    const password = passwordInput ? passwordInput.value : "";
-    const newId = newInput ? newInput.value.trim() : "";
-    if (!user || !user.email) { if (error) error.textContent = "운영진 로그인 상태를 확인할 수 없습니다. 다시 로그인해주세요."; return; }
-    if (!password) { if (error) error.textContent = "현재 비밀번호를 입력해주세요."; return; }
-    if (!window.firebaseAuth || !window.firebaseAuth.reauthenticateWithCredential || !window.firebaseAuth.updateEmail || !window.firebaseAuth.EmailAuthProvider) {
-        if (error) error.textContent = "아이디 변경 기능을 불러오지 못했습니다. 페이지를 새로고침해주세요.";
+    // 아이디 변경은 새 아이디 입력 → 현재 비밀번호 확인의 2단계로 진행
+    if (kind === "id" && idStep && idStep.style.display !== "none") {
+        const newId = (document.getElementById("adminNewLoginId")?.value || "").trim();
+        const currentEmail = String(user.email || "");
+        const currentId = currentEmail.endsWith("@nbnb-admin.local") ? currentEmail.slice(0, -"@nbnb-admin.local".length) : currentEmail;
+        if (!newId) { if (error) error.textContent = "변경할 아이디를 입력해주세요."; return; }
+        if (/\s/.test(newId)) { if (error) error.textContent = "아이디에는 공백을 사용할 수 없습니다."; return; }
+        if (newId === currentId) { if (error) error.textContent = "현재 아이디와 다른 아이디를 입력해주세요."; return; }
+        idStep.style.display = "none";
+        if (idPasswordStep) idPasswordStep.style.display = "block";
+        if (confirmButton) confirmButton.textContent = "아이디 변경";
+        const pw = document.getElementById("adminCurrentLoginPassword");
+        if (pw) { pw.value = ""; pw.focus(); }
         return;
     }
-    const nextEmail = newId.includes("@") ? newId : newId + "@nbnb-admin.local";
+
+    const passwordCurrent = kind === "password"
+        ? (document.getElementById("adminPasswordCurrent")?.value || "")
+        : (document.getElementById("adminCurrentLoginPassword")?.value || "");
+    if (!passwordCurrent) { if (error) error.textContent = "현재 운영진 비밀번호를 입력해주세요."; return; }
+    if (!window.firebaseAuth || !window.firebaseAuth.reauthenticateWithCredential || !window.firebaseAuth.EmailAuthProvider) {
+        if (error) error.textContent = "계정 변경 기능을 불러오지 못했습니다. 페이지를 새로고침해주세요.";
+        return;
+    }
+
     try {
         if (confirmButton) { confirmButton.disabled = true; confirmButton.textContent = "변경 중..."; }
-        const credential = window.firebaseAuth.EmailAuthProvider.credential(user.email, password);
+        const credential = window.firebaseAuth.EmailAuthProvider.credential(user.email, passwordCurrent);
         await window.firebaseAuth.reauthenticateWithCredential(user, credential);
-        await window.firebaseAuth.updateEmail(user, nextEmail);
-        const currentInput = document.getElementById("adminCurrentLoginId");
-        if (currentInput) currentInput.value = newId;
-        alert("운영진 아이디가 변경되었습니다. 다음 로그인부터 변경한 아이디를 사용해주세요.");
+
+        if (kind === "id") {
+            if (!window.firebaseAuth.updateEmail) throw new Error("Firebase updateEmail 기능을 사용할 수 없습니다.");
+            const newId = (document.getElementById("adminNewLoginId")?.value || "").trim();
+            const nextEmail = newId.includes("@") ? newId : newId + "@nbnb-admin.local";
+            await window.firebaseAuth.updateEmail(user, nextEmail);
+            alert("운영진 아이디가 변경되었습니다. 다음 로그인부터 변경한 아이디를 사용해주세요.");
+        } else {
+            if (!window.firebaseAuth.updatePassword) throw new Error("Firebase updatePassword 기능을 사용할 수 없습니다.");
+            const newPassword = document.getElementById("adminPasswordNew")?.value || "";
+            const confirmPassword = document.getElementById("adminPasswordConfirm")?.value || "";
+            if (newPassword.length < 6) { if (error) error.textContent = "새 비밀번호는 6자 이상 입력해주세요."; return; }
+            if (newPassword !== confirmPassword) { if (error) error.textContent = "새 비밀번호가 서로 일치하지 않습니다."; return; }
+            if (newPassword === passwordCurrent) { if (error) error.textContent = "현재 비밀번호와 다른 비밀번호를 입력해주세요."; return; }
+            await window.firebaseAuth.updatePassword(user, newPassword);
+            alert("운영진 비밀번호가 변경되었습니다. 다음 로그인부터 새 비밀번호를 사용해주세요.");
+        }
         closeAdminCredentialWindow();
     } catch (changeError) {
-        console.error("운영진 아이디 변경 오류:", changeError);
+        console.error("운영진 계정 변경 오류:", changeError);
+        const code = changeError && changeError.code ? changeError.code : "";
         if (error) {
-            const code = changeError && changeError.code ? changeError.code : "";
             error.textContent =
-                (code === "auth/wrong-password" || code === "auth/invalid-credential")
-                    ? "현재 운영진 로그인 비밀번호가 올바르지 않습니다. 로그인할 때 사용하는 비밀번호를 다시 확인해주세요."
-                    : code === "auth/email-already-in-use"
-                        ? "이미 사용 중인 아이디입니다. 다른 아이디를 입력해주세요."
-                        : code === "auth/invalid-email"
-                            ? "아이디 형식이 올바르지 않습니다. 영문·숫자 등으로 다시 입력해주세요."
-                            : code === "auth/requires-recent-login"
-                                ? "보안을 위해 운영진 로그아웃 후 다시 로그인한 뒤 변경해주세요."
-                                : code === "auth/operation-not-allowed"
-                                    ? "Firebase에서 이메일/비밀번호 계정 변경이 허용되지 않았습니다. Firebase Authentication 설정을 확인해야 합니다."
-                                    : code === "auth/network-request-failed"
-                                        ? "네트워크 연결을 확인한 뒤 다시 시도해주세요."
-                                        : "아이디 변경 중 오류가 발생했습니다. 오류 코드: " + (code || "확인 불가");
+                (code === "auth/wrong-password" || code === "auth/invalid-credential") ? "현재 운영진 로그인 비밀번호가 올바르지 않습니다. 다시 확인해주세요." :
+                code === "auth/email-already-in-use" ? "이미 사용 중인 아이디입니다. 다른 아이디를 입력해주세요." :
+                code === "auth/invalid-email" ? "아이디 형식이 올바르지 않습니다." :
+                code === "auth/weak-password" ? "새 비밀번호가 너무 간단합니다. 더 안전한 비밀번호를 입력해주세요." :
+                code === "auth/requires-recent-login" ? "보안을 위해 로그아웃 후 다시 로그인한 뒤 변경해주세요." :
+                code === "auth/operation-not-allowed" ? "Firebase Authentication에서 이메일/비밀번호 계정 변경 설정을 확인해야 합니다." :
+                code === "auth/network-request-failed" ? "네트워크 연결을 확인한 뒤 다시 시도해주세요." :
+                "계정 변경 중 오류가 발생했습니다. 오류 코드: " + (code || changeError.message || "확인 불가");
         }
     } finally {
-        if (confirmButton) { confirmButton.disabled = false; confirmButton.textContent = "아이디 변경"; }
+        if (confirmButton) {
+            confirmButton.disabled = false;
+            confirmButton.textContent = kind === "password" ? "비밀번호 변경" : (idPasswordStep && idPasswordStep.style.display !== "none" ? "아이디 변경" : "확인");
+        }
     }
+}
+
+// 기존 호출부 호환
+async function advanceAdminIdChange() {
+    return submitAdminCredentialChange();
 }
 
 function closeAdminCredentialWindow() {
     const modal = document.getElementById("adminCredentialModal");
     if (modal) modal.style.display = "none";
-    const idStep = document.getElementById("adminCredentialIdStep");
-    const passwordStep = document.getElementById("adminCredentialPasswordStep");
+    ["adminCredentialIdStep", "adminCredentialPasswordStep", "adminPasswordChangeStep"].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.style.display = "none";
+    });
     const confirmButton = document.getElementById("adminCredentialConfirmButton");
-    const error = document.getElementById("adminCredentialError");
-    if (idStep) idStep.style.display = "block";
-    if (passwordStep) passwordStep.style.display = "none";
     if (confirmButton) { confirmButton.disabled = false; confirmButton.textContent = "확인"; confirmButton.style.display = "inline-block"; }
+    const error = document.getElementById("adminCredentialError");
     if (error) error.textContent = "";
-    const password = document.getElementById("adminCurrentLoginPassword");
-    if (password) password.value = "";
+    ["adminCurrentLoginPassword", "adminPasswordCurrent", "adminPasswordNew", "adminPasswordConfirm"].forEach(id => {
+        const input = document.getElementById(id);
+        if (input) input.value = "";
+    });
 }
 
 function isAccessRestricted(key) {
@@ -7168,7 +7199,7 @@ function renderComprehensiveRecord() {
     body.innerHTML = rowsHtml.join("");
     if (message) {
         message.textContent = rowsHtml.length
-            ? `${year}년 종합기록`
+            ? `${year}년 경기기록 기준 · 회원명부 등록 회원 중 경기기록이 있는 회원만 표시 및 집계 · 회원명부 가입년도 순 정렬`
             : `해당 연도에 경기기록이 있는 회원이 없습니다.`;
     }
 }
@@ -8468,7 +8499,8 @@ import {
     onAuthStateChanged,
     EmailAuthProvider,
     reauthenticateWithCredential,
-    updateEmail
+    updateEmail,
+    updatePassword
 }
 from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
 
@@ -8522,7 +8554,8 @@ window.firebaseAuth = {
     signOut,
     EmailAuthProvider,
     reauthenticateWithCredential,
-    updateEmail
+    updateEmail,
+    updatePassword
 };
 window.firebaseAuthReady = true;
 
