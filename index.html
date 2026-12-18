@@ -4328,15 +4328,21 @@ async function advanceAdminIdChange() {
     } catch (changeError) {
         console.error("운영진 아이디 변경 오류:", changeError);
         if (error) {
-            error.textContent = changeError && changeError.code === "auth/wrong-password"
-                ? "현재 비밀번호가 올바르지 않습니다."
-                : changeError && changeError.code === "auth/email-already-in-use"
-                    ? "이미 사용 중인 아이디입니다. 다른 아이디를 입력해주세요."
-                    : changeError && changeError.code === "auth/invalid-email"
-                        ? "아이디 형식이 올바르지 않습니다."
-                        : changeError && changeError.code === "auth/requires-recent-login"
-                            ? "보안을 위해 다시 로그인한 뒤 변경해주세요."
-                            : "아이디 변경에 실패했습니다. 입력한 정보를 확인해주세요.";
+            const code = changeError && changeError.code ? changeError.code : "";
+            error.textContent =
+                (code === "auth/wrong-password" || code === "auth/invalid-credential")
+                    ? "현재 운영진 로그인 비밀번호가 올바르지 않습니다. 로그인할 때 사용하는 비밀번호를 다시 확인해주세요."
+                    : code === "auth/email-already-in-use"
+                        ? "이미 사용 중인 아이디입니다. 다른 아이디를 입력해주세요."
+                        : code === "auth/invalid-email"
+                            ? "아이디 형식이 올바르지 않습니다. 영문·숫자 등으로 다시 입력해주세요."
+                            : code === "auth/requires-recent-login"
+                                ? "보안을 위해 운영진 로그아웃 후 다시 로그인한 뒤 변경해주세요."
+                                : code === "auth/operation-not-allowed"
+                                    ? "Firebase에서 이메일/비밀번호 계정 변경이 허용되지 않았습니다. Firebase Authentication 설정을 확인해야 합니다."
+                                    : code === "auth/network-request-failed"
+                                        ? "네트워크 연결을 확인한 뒤 다시 시도해주세요."
+                                        : "아이디 변경 중 오류가 발생했습니다. 오류 코드: " + (code || "확인 불가");
         }
     } finally {
         if (confirmButton) { confirmButton.disabled = false; confirmButton.textContent = "아이디 변경"; }
