@@ -756,6 +756,20 @@ body {
 }
 
 
+/* 3팀 경기 탭은 1~3경기 / 4~6경기 두 줄로 고정 */
+#gameTabs.three-team-tabs {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    justify-content: center;
+    width: min(100%, 520px);
+    margin: 0 auto;
+    gap: 8px;
+}
+#gameTabs.three-team-tabs .game-tab {
+    min-width: 0;
+    width: 100%;
+}
+
 /* 탭 버튼 */
 
 .game-tab {
@@ -4895,7 +4909,9 @@ function getFutureTeamRosters() {
             }
         });
     }
-    return Object.keys(map).map(function(name) { return map[name]; });
+    // 팀 선택 카드와 명단은 항상 A, B, C 순서로 표시합니다.
+    return ["A", "B", "C"].filter(function(name) { return !!map[name]; })
+        .map(function(name) { return map[name]; });
 }
 
 function getCaptainLabel(teamName) {
@@ -5071,6 +5087,41 @@ function closeGameTradeModal() {
     if (modal) modal.style.display = "none";
 }
 
+function syncLatestTradeToTeamManagement(transfers, afterGameNumber) {
+    const table = document.querySelector("#teamScreen .team-table");
+    if (!table) return;
+
+    // 트레이드 영역은 가장 최근 트레이드 결과만 표시합니다.
+    const directionClasses = ["trade-ab", "trade-bc", "trade-ca", "trade-ac", "trade-ba", "trade-cb"];
+    directionClasses.forEach(function(className) {
+        table.querySelectorAll("." + className).forEach(function(cell) {
+            cell.textContent = "";
+            cell.dataset.tradeAfterGame = String(afterGameNumber);
+            cell.title = afterGameNumber + "경기 기준 최신 트레이드";
+        });
+    });
+
+    const grouped = {};
+    (transfers || []).forEach(function(transfer) {
+        const className = "trade-" + String(transfer.from || "").toLowerCase() + String(transfer.to || "").toLowerCase();
+        if (!directionClasses.includes(className)) return;
+        if (!grouped[className]) grouped[className] = [];
+        grouped[className].push(transfer.player);
+    });
+
+    Object.keys(grouped).forEach(function(className) {
+        const cells = Array.from(table.querySelectorAll("." + className));
+        grouped[className].slice(0, cells.length).forEach(function(player, index) {
+            cells[index].textContent = player;
+            cells[index].dataset.tradeAfterGame = String(afterGameNumber);
+            cells[index].title = afterGameNumber + "경기 기준 최신 트레이드";
+        });
+    });
+
+    markTeamDataChanged();
+    saveTeamData();
+}
+
 function confirmGameTrade() {
     if (!validateGameTradeSelection()) {
         alert("각 팀의 보호 멤버와 상대 팀에서 트레이드할 멤버 2명을 모두 선택해주세요.");
@@ -5123,6 +5174,8 @@ function confirmGameTrade() {
         createdAt: new Date().toISOString()
     });
 
+    // 가장 최근에 실행한 경기 기준으로 팀/선수 관리의 색상별 트레이드 칸을 갱신합니다.
+    syncLatestTradeToTeamManagement(transfers, games[currentIndex].number);
     saveGameDraft(true);
     closeGameTradeModal();
     alert((games[currentIndex + 1].number) + "경기부터 선택한 상대 팀 선수가 해당 팀으로 이동합니다.");
@@ -5142,6 +5195,7 @@ function renderGameTabs() {
 
 
     tabContainer.innerHTML = "";
+    tabContainer.classList.toggle("three-team-tabs", (window.nbnbGames || []).length === 6);
 
 
     window.nbnbGames.forEach(
@@ -8462,11 +8516,62 @@ document.addEventListener("copy", function(event) {
     if (!selectedTeamCells.length) return;
 
     const text = getSelectedRangeData();
-    if (!text) return;
+    if (!text || !event.clipboardData) return;
 
     event.preventDefault();
     event.clipboardData.setData("text/plain", text);
 });
+
+/*
+   Ctrl/Cmd+C는 브라우저/ contenteditable의 기본 복사 동작에 맡기지 않고
+   선택된 표 범위를 클립보드에 직접 기록한다. Clipboard API가 차단된 환경은
+   임시 textarea + execCommand 방식으로 보완한다.
+*/
+document.addEventListener("keydown", function(event) {
+    if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
+    const key = event.key.toLowerCase();
+    if (key !== "c" && key !== "v") return;
+
+    const teamScreen = document.getElementById("teamScreen");
+    if (!teamScreen || teamScreen.style.display === "none") return;
+
+    if (key === "c") {
+        if (!selectedTeamCells.length) return;
+        const copiedText = getSelectedRangeData();
+        if (!copiedText) return;
+
+        event.preventDefault();
+        event.stopPropagation();
+
+        const fallbackCopy = function() {
+            const temp = document.createElement("textarea");
+            temp.value = copiedText;
+            temp.setAttribute("readonly", "");
+            temp.style.position = "fixed";
+            temp.style.left = "-9999px";
+            temp.style.top = "0";
+            document.body.appendChild(temp);
+            temp.select();
+            try { document.execCommand("copy"); } catch (err) {}
+            temp.remove();
+        };
+
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(copiedText).catch(fallbackCopy);
+        } else {
+            fallbackCopy();
+        }
+        return;
+    }
+
+    /* 붙여넣기 시 브라우저 paste 이벤트가 표의 시작 셀을 대상으로 발생하도록 포커스 */
+    if (selectedTeamCells.length) {
+        const startCell = selectedTeamCells[0];
+        if (startCell && document.activeElement !== startCell) {
+            startCell.focus();
+        }
+    }
+}, true);
 
 /* Ctrl/Cmd + Z: 실행 취소, Ctrl/Cmd + Shift + Z: 다시 실행 */
 /*
