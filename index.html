@@ -2347,7 +2347,7 @@ body {
 
         <div class="footer">
 
-            NBNB Basketball Record System (version 2.0 by Sins)_2026.12.18
+            NBNB Basketball Record System (version 2.0 by Sins)_2026.12.19
 
         </div>
 
@@ -4250,12 +4250,29 @@ function closeAdminSettings() {
     if (modal) modal.style.display = "none";
 }
 
-function openAdminCredentialWindow(kind) {
+const NBNB_ADMIN_LOGIN_DOC_ID = "adminLogin";
+
+async function getNbnbAdminLoginConfig() {
+    if (!window.firebaseDB || !window.firebaseFirestore) throw new Error("Firebase Firestore 연결을 확인해주세요.");
+    const { doc, getDoc } = window.firebaseFirestore;
+    const snap = await getDoc(doc(window.firebaseDB, "appSettings", NBNB_ADMIN_LOGIN_DOC_ID));
+    return snap.exists() ? (snap.data() || {}) : null;
+}
+
+async function saveNbnbAdminLoginConfig(loginId, authEmail, adminUid) {
+    if (!window.firebaseDB || !window.firebaseFirestore) throw new Error("Firebase Firestore 연결을 확인해주세요.");
+    const { doc, setDoc } = window.firebaseFirestore;
+    await setDoc(doc(window.firebaseDB, "appSettings", NBNB_ADMIN_LOGIN_DOC_ID), {
+        loginId: String(loginId || "").trim(),
+        authEmail: String(authEmail || "").trim(),
+        adminUid: String(adminUid || "").trim(),
+        updatedAt: new Date().toISOString()
+    }, { merge: false });
+}
+
+async function openAdminCredentialWindow(kind) {
     const user = window.nbnbAdminUser;
-    if (!user) {
-        alert("운영진 로그인 후 이용해주세요.");
-        return;
-    }
+    if (!user) { alert("운영진 로그인 후 이용해주세요."); return; }
 
     window.nbnbCredentialChangeKind = kind === "password" ? "password" : "id";
     const title = document.getElementById("adminCredentialTitle");
@@ -4265,8 +4282,6 @@ function openAdminCredentialWindow(kind) {
     const confirmButton = document.getElementById("adminCredentialConfirmButton");
     const error = document.getElementById("adminCredentialError");
     const modal = document.getElementById("adminCredentialModal");
-    const email = String(user.email || "");
-    const currentId = email.endsWith("@nbnb-admin.local") ? email.slice(0, -"@nbnb-admin.local".length) : email;
 
     if (title) title.textContent = window.nbnbCredentialChangeKind === "password" ? "운영진 비밀번호 변경" : "운영진 아이디 변경";
     if (idStep) idStep.style.display = window.nbnbCredentialChangeKind === "id" ? "block" : "none";
@@ -4277,11 +4292,18 @@ function openAdminCredentialWindow(kind) {
 
     const currentInput = document.getElementById("adminCurrentLoginId");
     const newInput = document.getElementById("adminNewLoginId");
+    let currentId = "";
+    try {
+        const config = await getNbnbAdminLoginConfig();
+        currentId = config && config.loginId ? config.loginId : String(user.email || "").replace(/@nbnb-admin\.local$/, "");
+    } catch (loadError) {
+        console.warn("운영진 아이디 설정을 읽지 못했습니다.", loadError);
+        currentId = String(user.email || "").replace(/@nbnb-admin\.local$/, "");
+    }
     if (currentInput) currentInput.value = currentId;
     if (newInput) newInput.value = "";
     ["adminCurrentLoginPassword", "adminPasswordCurrent", "adminPasswordNew", "adminPasswordConfirm"].forEach(id => {
-        const input = document.getElementById(id);
-        if (input) input.value = "";
+        const input = document.getElementById(id); if (input) input.value = "";
     });
     if (modal) modal.style.display = "flex";
     setTimeout(() => {
@@ -4298,19 +4320,13 @@ async function submitAdminCredentialChange() {
     const idStep = document.getElementById("adminCredentialIdStep");
     const idPasswordStep = document.getElementById("adminCredentialPasswordStep");
     if (error) error.textContent = "";
+    if (!user || !user.email) { if (error) error.textContent = "운영진 로그인 상태를 확인할 수 없습니다. 다시 로그인해주세요."; return; }
 
-    if (!user || !user.email) {
-        if (error) error.textContent = "운영진 로그인 상태를 확인할 수 없습니다. 다시 로그인해주세요.";
-        return;
-    }
-
-    // 아이디 변경은 새 아이디 입력 → 현재 비밀번호 확인의 2단계로 진행
     if (kind === "id" && idStep && idStep.style.display !== "none") {
         const newId = (document.getElementById("adminNewLoginId")?.value || "").trim();
-        const currentEmail = String(user.email || "");
-        const currentId = currentEmail.endsWith("@nbnb-admin.local") ? currentEmail.slice(0, -"@nbnb-admin.local".length) : currentEmail;
+        const currentId = (document.getElementById("adminCurrentLoginId")?.value || "").trim();
         if (!newId) { if (error) error.textContent = "변경할 아이디를 입력해주세요."; return; }
-        if (/\s/.test(newId)) { if (error) error.textContent = "아이디에는 공백을 사용할 수 없습니다."; return; }
+        if (newId.length < 3 || newId.length > 40 || /\s/.test(newId)) { if (error) error.textContent = "아이디는 공백 없이 3~40자로 입력해주세요."; return; }
         if (newId === currentId) { if (error) error.textContent = "현재 아이디와 다른 아이디를 입력해주세요."; return; }
         idStep.style.display = "none";
         if (idPasswordStep) idPasswordStep.style.display = "block";
@@ -4325,8 +4341,7 @@ async function submitAdminCredentialChange() {
         : (document.getElementById("adminCurrentLoginPassword")?.value || "");
     if (!passwordCurrent) { if (error) error.textContent = "현재 운영진 비밀번호를 입력해주세요."; return; }
     if (!window.firebaseAuth || !window.firebaseAuth.reauthenticateWithCredential || !window.firebaseAuth.EmailAuthProvider) {
-        if (error) error.textContent = "계정 변경 기능을 불러오지 못했습니다. 페이지를 새로고침해주세요.";
-        return;
+        if (error) error.textContent = "계정 변경 기능을 불러오지 못했습니다. 페이지를 새로고침해주세요."; return;
     }
 
     try {
@@ -4335,20 +4350,20 @@ async function submitAdminCredentialChange() {
         await window.firebaseAuth.reauthenticateWithCredential(user, credential);
 
         if (kind === "id") {
-            if (!window.firebaseAuth.updateEmail) throw new Error("Firebase updateEmail 기능을 사용할 수 없습니다.");
             const newId = (document.getElementById("adminNewLoginId")?.value || "").trim();
-            const nextEmail = newId.includes("@") ? newId : newId + "@nbnb-admin.local";
-            await window.firebaseAuth.updateEmail(user, nextEmail);
-            alert("운영진 아이디가 변경되었습니다. 다음 로그인부터 변경한 아이디를 사용해주세요.");
+            const config = await getNbnbAdminLoginConfig().catch(() => null);
+            const currentId = config && config.loginId ? config.loginId : String(user.email || "").replace(/@nbnb-admin\.local$/, "");
+            if (config && config.loginId && config.loginId !== currentId) throw new Error("운영진 아이디 정보가 변경되었습니다. 창을 닫고 다시 시도해주세요.");
+            await saveNbnbAdminLoginConfig(newId, user.email, user.uid);
+            alert("운영진 아이디가 Firebase에 저장되었습니다. 다음 로그인부터 새 아이디를 사용해주세요. 비밀번호와 기존 데이터는 유지됩니다.");
         } else {
-            if (!window.firebaseAuth.updatePassword) throw new Error("Firebase updatePassword 기능을 사용할 수 없습니다.");
             const newPassword = document.getElementById("adminPasswordNew")?.value || "";
             const confirmPassword = document.getElementById("adminPasswordConfirm")?.value || "";
             if (newPassword.length < 6) { if (error) error.textContent = "새 비밀번호는 6자 이상 입력해주세요."; return; }
             if (newPassword !== confirmPassword) { if (error) error.textContent = "새 비밀번호가 서로 일치하지 않습니다."; return; }
             if (newPassword === passwordCurrent) { if (error) error.textContent = "현재 비밀번호와 다른 비밀번호를 입력해주세요."; return; }
             await window.firebaseAuth.updatePassword(user, newPassword);
-            alert("운영진 비밀번호가 변경되었습니다. 다음 로그인부터 새 비밀번호를 사용해주세요.");
+            alert("운영진 비밀번호가 Firebase Authentication에서 변경되었습니다. 다음 로그인부터 새 비밀번호를 사용해주세요.");
         }
         closeAdminCredentialWindow();
     } catch (changeError) {
@@ -4356,20 +4371,14 @@ async function submitAdminCredentialChange() {
         const code = changeError && changeError.code ? changeError.code : "";
         if (error) {
             error.textContent =
-                (code === "auth/wrong-password" || code === "auth/invalid-credential") ? "현재 운영진 로그인 비밀번호가 올바르지 않습니다. 다시 확인해주세요." :
-                code === "auth/email-already-in-use" ? "이미 사용 중인 아이디입니다. 다른 아이디를 입력해주세요." :
-                code === "auth/invalid-email" ? "아이디 형식이 올바르지 않습니다." :
-                code === "auth/weak-password" ? "새 비밀번호가 너무 간단합니다. 더 안전한 비밀번호를 입력해주세요." :
-                code === "auth/requires-recent-login" ? "보안을 위해 로그아웃 후 다시 로그인한 뒤 변경해주세요." :
-                code === "auth/operation-not-allowed" ? "Firebase Authentication에서 이메일/비밀번호 계정 변경 설정을 확인해야 합니다." :
-                code === "auth/network-request-failed" ? "네트워크 연결을 확인한 뒤 다시 시도해주세요." :
-                "계정 변경 중 오류가 발생했습니다. 오류 코드: " + (code || changeError.message || "확인 불가");
+                (code === "auth/wrong-password" || code === "auth/invalid-credential") ? "현재 운영진 로그인 비밀번호가 올바르지 않습니다." :
+                code === "auth/weak-password" ? "새 비밀번호가 너무 간단합니다." :
+                code === "auth/requires-recent-login" ? "보안을 위해 다시 로그인한 뒤 변경해주세요." :
+                code === "permission-denied" ? "Firestore 쓰기 권한이 없습니다. Firebase 보안 규칙에서 로그인한 운영진의 appSettings/adminLogin 저장을 허용해야 합니다." :
+                (changeError.message || "계정 변경 중 오류가 발생했습니다.");
         }
     } finally {
-        if (confirmButton) {
-            confirmButton.disabled = false;
-            confirmButton.textContent = kind === "password" ? "비밀번호 변경" : (idPasswordStep && idPasswordStep.style.display !== "none" ? "아이디 변경" : "확인");
-        }
+        if (confirmButton) { confirmButton.disabled = false; confirmButton.textContent = kind === "password" ? "비밀번호 변경" : (idPasswordStep && idPasswordStep.style.display !== "none" ? "아이디 변경" : "확인"); }
     }
 }
 
@@ -4458,48 +4467,44 @@ async function submitAdminLogin() {
     const idInput = document.getElementById("adminLoginId");
     const passwordInput = document.getElementById("adminLoginPassword");
     const error = document.getElementById("adminLoginError");
-
     const id = idInput ? idInput.value.trim() : "";
     const password = passwordInput ? passwordInput.value : "";
-
-    if (!id || !password) {
-        if (error) error.innerText = "아이디와 비밀번호를 모두 입력해주세요.";
-        return;
-    }
-
-    if (!window.firebaseAuthReady || !window.firebaseAuth) {
-        if (error) error.innerText = "로그인 시스템을 준비하는 중입니다. 잠시 후 다시 시도해주세요.";
-        return;
-    }
+    if (!id || !password) { if (error) error.innerText = "아이디와 비밀번호를 모두 입력해주세요."; return; }
+    if (!window.firebaseAuthReady || !window.firebaseAuth) { if (error) error.innerText = "로그인 시스템을 준비하는 중입니다. 잠시 후 다시 시도해주세요."; return; }
 
     try {
         if (error) error.innerText = "";
+        let authEmail = "";
+        let config = null;
+        try { config = await getNbnbAdminLoginConfig(); }
+        catch (readError) { console.warn("운영진 아이디 매핑을 읽지 못했습니다. 기존 로그인 방식으로 시도합니다.", readError); }
 
-        /* 웹에서는 아이디만 입력 → Firebase에는 이메일 형태로 전달 */
-        const email = id.indexOf("@") >= 0
-            ? id
-            : id + "@nbnb-admin.local";
-
-        await window.firebaseAuth.signInWithEmailAndPassword(
-            window.firebaseAuthInstance,
-            email,
-            password
-        );
-
-        if (passwordInput) passwordInput.value = "";
-        closeAdminLogin();
-
-    } catch (loginError) {
-        console.error("운영진 로그인 오류:", loginError);
-
-        let message = "아이디 또는 비밀번호가 올바르지 않습니다.";
-
-        if (loginError && loginError.code === "auth/too-many-requests") {
-            message = "로그인 시도가 너무 많습니다. 잠시 후 다시 시도해주세요.";
-        } else if (loginError && loginError.code === "auth/network-request-failed") {
-            message = "네트워크 연결을 확인해주세요.";
+        if (config && config.loginId && config.authEmail) {
+            if (id !== String(config.loginId).trim()) throw new Error("아이디 또는 비밀번호가 올바르지 않습니다.");
+            authEmail = String(config.authEmail).trim();
+        } else {
+            // 최초 1회 기존 계정으로 로그인한 뒤 입력 아이디와 Auth 계정을 Firestore에 연결
+            authEmail = id.includes("@") ? id : id + "@nbnb-admin.local";
         }
 
+        const loginResult = await window.firebaseAuth.signInWithEmailAndPassword(window.firebaseAuthInstance, authEmail, password);
+
+        if (!config || !config.loginId || !config.authEmail) {
+            try { await saveNbnbAdminLoginConfig(id, authEmail, loginResult.user.uid); }
+            catch (migrationError) {
+                console.warn("운영진 로그인 정보의 Firestore 최초 등록에 실패했습니다.", migrationError);
+                alert("로그인은 성공했지만 운영진 아이디 정보를 Firestore에 등록하지 못했습니다. Firebase 보안 규칙의 appSettings/adminLogin 쓰기 권한을 확인해주세요.");
+            }
+        }
+        if (passwordInput) passwordInput.value = "";
+        closeAdminLogin();
+    } catch (loginError) {
+        console.error("운영진 로그인 오류:", loginError);
+        let message = "아이디 또는 비밀번호가 올바르지 않습니다.";
+        if (loginError && loginError.code === "auth/too-many-requests") message = "로그인 시도가 너무 많습니다. 잠시 후 다시 시도해주세요.";
+        else if (loginError && loginError.code === "auth/network-request-failed") message = "네트워크 연결을 확인해주세요.";
+        else if (loginError && loginError.code === "permission-denied") message = "Firebase에서 운영진 아이디 정보를 읽을 권한이 없습니다. appSettings/adminLogin 문서의 읽기 규칙을 확인해주세요.";
+        else if (loginError && loginError.message === "아이디 또는 비밀번호가 올바르지 않습니다.") message = loginError.message;
         if (error) error.innerText = message;
     }
 }
