@@ -1606,13 +1606,15 @@ body {
     transform: scale(0.96);
 }
 
-.trade-launch-button { background: #52677f; font-size: 25px; }
+.trade-launch-button { background: #52677f; font-size: 14px; font-weight: 700; min-width: 76px; }
 .game-trade-dialog { width: min(760px, calc(100vw - 28px)); max-width: 760px; max-height: 88vh; overflow-y: auto; }
 .game-trade-help { margin: 0 0 16px; color: #687385; font-size: 13px; line-height: 1.55; }
 .game-trade-section { margin: 14px 0; padding: 13px; border: 1px solid #e2e6ec; border-radius: 12px; }
 .game-trade-section h4 { margin: 0 0 11px; font-size: 15px; }
 .game-trade-team-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; }
-.game-trade-team-card { padding: 10px; border-radius: 9px; background: #f5f7fa; }
+.game-trade-team-card { padding: 12px; border-radius: 9px; background: #f5f7fa; display: flex; flex-direction: column; gap: 10px; }
+.game-trade-team-card .game-trade-select-card { display: flex; flex-direction: column; gap: 6px; font-size: 12px; font-weight: 700; }
+.game-trade-team-card .game-trade-select-card select { width: 100%; min-width: 0; padding: 9px; border: 1px solid #d5dbe4; border-radius: 8px; background: #fff; color: #202938; font-size: 13px; }
 .game-trade-team-title { margin-bottom: 8px; font-size: 13px; font-weight: 700; }
 .game-trade-player-list { display: flex; flex-wrap: wrap; gap: 6px; }
 .game-trade-player-chip { border: 1px solid #d5dbe4; border-radius: 7px; padding: 6px 9px; background: #fff; color: #293241; font-size: 12px; cursor: pointer; }
@@ -2372,7 +2374,7 @@ body {
 
         <div class="footer">
 
-            NBNB Basketball Record System (version 2.0 by Sins)_2026.12.200
+            NBNB Basketball Record System (version 2.0 by Sins)_2026.12.19
 
         </div>
 
@@ -3072,7 +3074,7 @@ body {
                 aria-label="트레이드"
                 onclick="openGameTradeModal()"
             >
-                ⇄
+                트레이드
             </button>
 
             <button
@@ -3125,31 +3127,12 @@ body {
 <div id="gameTradeModal" class="game-save-modal" style="display:none;">
     <div class="game-save-dialog game-trade-dialog" role="dialog" aria-modal="true" aria-labelledby="gameTradeTitle">
         <h3 id="gameTradeTitle">경기 트레이드</h3>
-        <p class="game-trade-help">각 팀에서 보호할 선수 1명을 선택한 뒤, 서로 다른 팀의 선수 2명을 선택하세요. 확인하면 다음 경기부터 명단이 교체됩니다.</p>
-
-        <section class="game-trade-section">
-            <h4>① 보호할 멤버</h4>
-            <div id="gameTradeProtectList" class="game-trade-team-grid"></div>
-        </section>
-
-        <section class="game-trade-section">
-            <h4>② 트레이드할 멤버</h4>
-            <div class="game-trade-select-grid">
-                <label class="game-trade-select-card">
-                    <span>트레이드 멤버 1</span>
-                    <select id="gameTradePlayer1" onchange="updateGameTradePlayerOptions(2)"><option value="">선수 선택</option></select>
-                </label>
-                <label class="game-trade-select-card">
-                    <span>트레이드 멤버 2</span>
-                    <select id="gameTradePlayer2" onchange="updateGameTradePlayerOptions(1)"><option value="">선수 선택</option></select>
-                </label>
-            </div>
-            <p id="gameTradeValidation" class="game-trade-validation">서로 다른 팀의 선수를 선택해주세요.</p>
-        </section>
-
+        <p class="game-trade-help">각 팀에서 보호할 선수 1명과 트레이드할 선수 2명을 선택하세요. 확인하면 다음 경기부터 팀별 선택 선수가 순환 교환됩니다.</p>
+        <div id="gameTradeTeamCards" class="game-trade-team-grid"></div>
+        <p id="gameTradeValidation" class="game-trade-validation">각 팀의 보호 선수와 트레이드 선수 2명을 선택해주세요.</p>
         <div class="game-save-dialog-actions">
-            <button type="button" class="game-save-cancel" onclick="closeGameTradeModal()">닫기</button>
             <button type="button" class="game-save-confirm" onclick="confirmGameTrade()">확인</button>
+            <button type="button" class="game-save-cancel" onclick="closeGameTradeModal()">닫기</button>
         </div>
     </div>
 </div>
@@ -4892,8 +4875,10 @@ function createGames(teams) {
 
 
 /* =================================
-   경기 시작 화면 전용 트레이드
-   팀/선수 관리의 명단 및 입력 영역은 변경하지 않습니다.
+   경기 시작 화면 전용 팀별 트레이드
+   - 각 팀에서 보호 선수 1명, 트레이드 선수 2명 선택
+   - 각 팀이 선택한 선수 2명은 다음 팀으로 순환 이동
+   - 현재 경기 다음 경기부터 적용
 ================================= */
 window.nbnbTradeLog = window.nbnbTradeLog || [];
 
@@ -4916,63 +4901,110 @@ function getCaptainLabel(teamName) {
     return captain ? "주장 " + captain : "주장 미지정";
 }
 
-function getGameTradeProtectedMap() {
-    const map = {};
-    document.querySelectorAll("#gameTradeProtectList .game-trade-player-chip.selected").forEach(function(button) {
-        map[button.dataset.team] = button.dataset.player;
+function getTradeTeamCardValues() {
+    const result = {};
+    document.querySelectorAll("#gameTradeTeamCards .game-trade-team-card").forEach(function(card) {
+        const teamName = card.dataset.team;
+        const protect = card.querySelector(".game-trade-protect-select");
+        const trade1 = card.querySelector(".game-trade-player-select[data-slot='1']");
+        const trade2 = card.querySelector(".game-trade-player-select[data-slot='2']");
+        result[teamName] = {
+            protect: protect ? protect.value : "",
+            players: [trade1 ? trade1.value : "", trade2 ? trade2.value : ""]
+        };
     });
-    return map;
+    return result;
 }
 
-function getGameTradeEligiblePlayers(excludeValue) {
-    const protectedMap = getGameTradeProtectedMap();
-    const players = [];
-    getFutureTeamRosters().forEach(function(team) {
-        (team.players || []).forEach(function(player) {
-            if (!player || protectedMap[team.name] === player) return;
-            const value = team.name + "||" + player;
-            if (value !== excludeValue) players.push({ team: team.name, player: player, value: value });
+function refreshGameTradeSelects(changedSelect) {
+    const cards = Array.from(document.querySelectorAll("#gameTradeTeamCards .game-trade-team-card"));
+    const teams = getFutureTeamRosters();
+    const current = getTradeTeamCardValues();
+    const used = new Set();
+
+    // 보호 선수는 각 팀에서 한 명씩 먼저 확정하고, 서로 중복되지 않도록 목록을 갱신
+    cards.forEach(function(card) {
+        const team = card.dataset.team;
+        const value = current[team] && current[team].protect;
+        if (value) used.add(value);
+    });
+
+    // 트레이드 선수 선택은 모든 팀을 통틀어 중복 불가
+    cards.forEach(function(card) {
+        const team = card.dataset.team;
+        const values = current[team] || {protect:"", players:["",""]};
+        const protectSelect = card.querySelector(".game-trade-protect-select");
+        const tradeSelects = Array.from(card.querySelectorAll(".game-trade-player-select"));
+
+        [protectSelect].concat(tradeSelects).forEach(function(select) {
+            if (!select) return;
+            const previous = select.value;
+            const isProtect = select.classList.contains("game-trade-protect-select");
+            const ownTeam = teams.find(function(t) { return t.name === team; });
+            const pool = ownTeam ? ownTeam.players : [];
+            const unavailable = new Set();
+
+            if (!isProtect) {
+                cards.forEach(function(otherCard) {
+                    const otherTeam = otherCard.dataset.team;
+                    const otherProtect = current[otherTeam] && current[otherTeam].protect;
+                    if (otherProtect) unavailable.add(otherProtect);
+                    Array.from(otherCard.querySelectorAll(".game-trade-player-select")).forEach(function(otherSelect) {
+                        if (otherSelect !== select && otherSelect.value) unavailable.add(otherSelect.value);
+                    });
+                });
+            } else {
+                cards.forEach(function(otherCard) {
+                    if (otherCard === card) return;
+                    const otherProtect = current[otherCard.dataset.team] && current[otherCard.dataset.team].protect;
+                    if (otherProtect) unavailable.add(otherProtect);
+                });
+            }
+
+            select.innerHTML = '<option value="">선수 선택</option>';
+            pool.forEach(function(player) {
+                if (!player || unavailable.has(player)) return;
+                const option = document.createElement("option");
+                option.value = player;
+                option.textContent = player;
+                select.appendChild(option);
+            });
+            if (Array.from(select.options).some(function(option) { return option.value === previous; })) {
+                select.value = previous;
+            }
         });
     });
-    return players;
-}
 
-function renderGameTradeOptions(selectId, excludeValue) {
-    const select = document.getElementById(selectId);
-    if (!select) return;
-    const previous = select.value;
-    select.innerHTML = '<option value="">선수 선택</option>';
-    const options = getGameTradeEligiblePlayers(excludeValue);
-    options.forEach(function(item) {
-        const option = document.createElement("option");
-        option.value = item.value;
-        option.textContent = item.team + "팀 · " + item.player;
-        select.appendChild(option);
-    });
-    if (options.some(function(item) { return item.value === previous; })) select.value = previous;
-}
-
-function updateGameTradePlayerOptions(changedNumber) {
-    const first = document.getElementById("gameTradePlayer1");
-    const second = document.getElementById("gameTradePlayer2");
-    if (changedNumber === 1) renderGameTradeOptions("gameTradePlayer1", second ? second.value : "");
-    else renderGameTradeOptions("gameTradePlayer2", first ? first.value : "");
     validateGameTradeSelection();
 }
 
 function validateGameTradeSelection() {
-    const first = document.getElementById("gameTradePlayer1");
-    const second = document.getElementById("gameTradePlayer2");
-    const message = document.getElementById("gameTradeValidation");
-    if (!first || !second || !message) return false;
-    const a = first.value.split("||"), b = second.value.split("||");
-    const protectedMap = getGameTradeProtectedMap();
     const teams = getFutureTeamRosters();
-    const allProtected = teams.every(function(team) { return !!protectedMap[team.name]; });
-    const valid = allProtected && a.length === 2 && b.length === 2 && a[0] !== b[0] && !!a[1] && !!b[1];
-    if (!allProtected) message.textContent = "각 팀에서 보호할 멤버를 1명씩 선택해주세요.";
-    else if (valid) message.textContent = a[0] + "팀 " + a[1] + " ↔ " + b[0] + "팀 " + b[1] + " 교환 예정";
-    else message.textContent = "서로 다른 팀의 선수를 선택해주세요.";
+    const values = getTradeTeamCardValues();
+    const message = document.getElementById("gameTradeValidation");
+    if (!message) return false;
+
+    let valid = teams.length >= 2;
+    const allChosen = teams.every(function(team) {
+        const row = values[team.name];
+        return row && row.protect && row.players[0] && row.players[1];
+    });
+
+    const selected = [];
+    teams.forEach(function(team) {
+        const row = values[team.name];
+        if (!row) return;
+        [row.protect].concat(row.players).forEach(function(player) {
+            if (player) selected.push(player);
+        });
+    });
+    const unique = new Set(selected);
+    const noDuplicates = unique.size === selected.length;
+    valid = valid && allChosen && noDuplicates;
+
+    if (!allChosen) message.textContent = "각 팀에서 보호할 멤버 1명과 트레이드할 멤버 2명을 모두 선택해주세요.";
+    else if (!noDuplicates) message.textContent = "같은 선수를 여러 팀에서 중복 선택할 수 없습니다.";
+    else message.textContent = "선택 완료 · 확인하면 각 팀의 트레이드 선수 2명이 다음 팀으로 이동합니다.";
     message.classList.toggle("valid", valid);
     return valid;
 }
@@ -4984,49 +5016,47 @@ function openGameTradeModal() {
         alert("마지막 경기에서는 다음 경기가 없어 트레이드할 수 없습니다.");
         return;
     }
+
     const teams = getFutureTeamRosters();
-    const protectList = document.getElementById("gameTradeProtectList");
-    const first = document.getElementById("gameTradePlayer1");
-    const second = document.getElementById("gameTradePlayer2");
-    if (!protectList || !first || !second) return;
-    protectList.innerHTML = "";
+    const container = document.getElementById("gameTradeTeamCards");
+    if (!container) return;
+    container.innerHTML = "";
 
     teams.forEach(function(team) {
-        const card = document.createElement("div");
+        const card = document.createElement("section");
         card.className = "game-trade-team-card";
+        card.dataset.team = team.name;
+
         const title = document.createElement("div");
         title.className = "game-trade-team-title";
         title.textContent = team.name + "팀 · " + getCaptainLabel(team.name);
         card.appendChild(title);
-        const list = document.createElement("div");
-        list.className = "game-trade-player-list";
-        (team.players || []).forEach(function(player) {
-            const button = document.createElement("button");
-            button.type = "button";
-            button.className = "game-trade-player-chip";
-            button.textContent = player;
-            button.dataset.team = team.name;
-            button.dataset.player = player;
-            button.onclick = function() {
-                const selected = button.classList.contains("selected");
-                list.querySelectorAll(".game-trade-player-chip").forEach(function(item) { item.classList.remove("selected"); });
-                if (!selected) button.classList.add("selected");
-                const oldFirst = first.value, oldSecond = second.value;
-                renderGameTradeOptions("gameTradePlayer1", oldSecond);
-                renderGameTradeOptions("gameTradePlayer2", oldFirst);
-                validateGameTradeSelection();
-            };
-            list.appendChild(button);
+
+        const fields = [
+            { label: "보호할 멤버", className: "game-trade-protect-select", slot: "" },
+            { label: "트레이드할 멤버 1", className: "game-trade-player-select", slot: "1" },
+            { label: "트레이드할 멤버 2", className: "game-trade-player-select", slot: "2" }
+        ];
+
+        fields.forEach(function(field) {
+            const label = document.createElement("label");
+            label.className = "game-trade-select-card";
+            const caption = document.createElement("span");
+            caption.textContent = field.label;
+            const select = document.createElement("select");
+            select.className = field.className;
+            if (field.slot) select.dataset.slot = field.slot;
+            select.innerHTML = '<option value="">선수 선택</option>';
+            select.onchange = function() { refreshGameTradeSelects(select); };
+            label.appendChild(caption);
+            label.appendChild(select);
+            card.appendChild(label);
         });
-        card.appendChild(list);
-        protectList.appendChild(card);
+
+        container.appendChild(card);
     });
 
-    first.innerHTML = '<option value="">선수 선택</option>';
-    second.innerHTML = '<option value="">선수 선택</option>';
-    renderGameTradeOptions("gameTradePlayer1", "");
-    renderGameTradeOptions("gameTradePlayer2", "");
-    validateGameTradeSelection();
+    refreshGameTradeSelects(null);
     document.getElementById("gameTradeModal").style.display = "flex";
 }
 
@@ -5037,29 +5067,45 @@ function closeGameTradeModal() {
 
 function confirmGameTrade() {
     if (!validateGameTradeSelection()) {
-        alert("각 팀의 보호 멤버를 선택하고, 서로 다른 팀의 트레이드 선수 2명을 선택해주세요.");
+        alert("각 팀의 보호 멤버와 트레이드 멤버 2명을 모두 선택해주세요.");
         return;
     }
+
     const games = window.nbnbGames || [];
     const currentIndex = Number(window.currentGameIndex);
-    const a = document.getElementById("gameTradePlayer1").value.split("||");
-    const b = document.getElementById("gameTradePlayer2").value.split("||");
-    const teamA = a[0], playerA = a[1], teamB = b[0], playerB = b[1];
     if (!games[currentIndex + 1]) return;
 
-    // 다음 경기 이후의 최신 팀 명단을 모아 두 선수의 소속을 교환합니다.
+    const teams = getFutureTeamRosters();
+    const selections = getTradeTeamCardValues();
+    const teamNames = teams.map(function(team) { return team.name; });
     const rosters = {};
-    getFutureTeamRosters().forEach(function(team) { rosters[team.name] = team.players.slice(); });
-    const indexA = rosters[teamA] ? rosters[teamA].indexOf(playerA) : -1;
-    const indexB = rosters[teamB] ? rosters[teamB].indexOf(playerB) : -1;
-    if (indexA < 0 || indexB < 0) {
-        alert("선택한 선수를 다음 경기 명단에서 찾지 못했습니다.");
-        return;
-    }
-    rosters[teamA][indexA] = playerB;
-    rosters[teamB][indexB] = playerA;
+    teams.forEach(function(team) { rosters[team.name] = team.players.slice(); });
 
-    // 다음 경기부터 모든 경기의 해당 팀 명단을 갱신합니다.
+    // 팀별 선택 선수 1·2를 다음 팀으로 순환 이동 (2팀은 서로 교환)
+    teams.forEach(function(team, index) {
+        const destination = teamNames[(index + 1) % teamNames.length];
+        const chosen = selections[team.name].players;
+        chosen.forEach(function(player, slot) {
+            const sourceIndex = rosters[team.name].indexOf(player);
+            if (sourceIndex < 0) return;
+            rosters[team.name][sourceIndex] = "__NB_TRADE_TEMP__" + team.name + "_" + slot;
+        });
+    });
+
+    // 임시표시를 제거한 후, 각 팀이 선택한 두 선수를 다음 팀 명단에 넣습니다.
+    teams.forEach(function(team, index) {
+        const destination = teamNames[(index + 1) % teamNames.length];
+        selections[team.name].players.forEach(function(player, slot) {
+            const marker = "__NB_TRADE_TEMP__" + team.name + "_" + slot;
+            const sourceRoster = rosters[team.name];
+            const markerIndex = sourceRoster.indexOf(marker);
+            if (markerIndex >= 0) sourceRoster.splice(markerIndex, 1);
+            rosters[destination].push(player);
+        });
+    });
+
+    // 교환된 인원수만큼 각 팀 명단을 기존 순서의 빈 자리 뒤에 재배치
+    // 각 팀의 보호 선수와 미선택 선수는 그대로 유지
     for (let i = currentIndex + 1; i < games.length; i++) {
         [games[i].team1, games[i].team2].forEach(function(team) {
             if (team && rosters[team.name]) team.players = rosters[team.name].slice();
@@ -5069,14 +5115,17 @@ function confirmGameTrade() {
     window.nbnbTradeLog = window.nbnbTradeLog || [];
     window.nbnbTradeLog.push({
         afterGame: games[currentIndex].number,
-        from: { team: teamA, player: playerA },
-        to: { team: teamB, player: playerB },
-        protected: getGameTradeProtectedMap(),
+        selections: selections,
+        protected: Object.keys(selections).reduce(function(acc, name) {
+            acc[name] = selections[name].protect;
+            return acc;
+        }, {}),
         createdAt: new Date().toISOString()
     });
+
     saveGameDraft(true);
     closeGameTradeModal();
-    alert((games[currentIndex + 1].number) + "경기부터 트레이드가 적용됩니다.");
+    alert((games[currentIndex + 1].number) + "경기부터 팀별 트레이드가 적용됩니다.");
 }
 
 /* =================================
