@@ -2202,6 +2202,13 @@ body {
 .comprehensive-record-table thead th{position:sticky;top:0;z-index:2;background:#2a3039;color:#fff;font-weight:800;}
 .comprehensive-record-table tbody tr:nth-child(even){background:#20252e;}
 .comprehensive-record-table td.member-name{font-weight:800;}
+.comprehensive-sort-header{display:inline-flex;align-items:center;justify-content:center;gap:4px;width:100%;border:0;background:transparent;color:inherit;font:inherit;padding:0;cursor:pointer;}
+.comprehensive-sort-arrow{font-size:9px;line-height:1;color:#77808d;opacity:.48;transition:color .15s,opacity .15s;}
+.comprehensive-sort-header[data-direction="asc"] .comprehensive-sort-arrow,
+.comprehensive-sort-header[data-direction="desc"] .comprehensive-sort-arrow{color:#fff;opacity:1;font-size:11px;}
+.comprehensive-sort-header[data-direction="asc"] .comprehensive-sort-arrow::after{content:"↑";}
+.comprehensive-sort-header[data-direction="desc"] .comprehensive-sort-arrow::after{content:"↓";}
+.comprehensive-sort-header[data-direction="none"] .comprehensive-sort-arrow::after{content:"↕";}
 .comprehensive-record-message{padding:8px 0;color:#9da3ae;text-align:center;font-size:13px;flex-shrink:0;}
 @media(max-width:700px){.comprehensive-record-overlay{padding:3px}.comprehensive-record-panel{width:100%;height:98vh;border-radius:7px;padding:10px}.comprehensive-record-toolbar{padding:4px 0 10px}.comprehensive-record-toolbar h2{font-size:17px}.comprehensive-record-toolbar-actions select,.comprehensive-record-toolbar-actions button{height:34px;padding:0 8px;font-size:13px}}
 
@@ -2347,7 +2354,7 @@ body {
 
         <div class="footer">
 
-            NBNB Basketball Record System (version 2.0 by Sins)_2026.12.199
+            NBNB Basketball Record System (version 2.0 by Sins)_2026.12.19
 
         </div>
 
@@ -7165,7 +7172,22 @@ function escapeHtml(value) {
 }
 
 
+window.nbnbComprehensiveSort = { key: null, direction: "none" };
+
+function cycleComprehensiveSort(key) {
+    const current = window.nbnbComprehensiveSort || { key: null, direction: "none" };
+    if (current.key !== key) {
+        window.nbnbComprehensiveSort = { key: key, direction: "asc" };
+    } else if (current.direction === "asc") {
+        window.nbnbComprehensiveSort = { key: key, direction: "desc" };
+    } else {
+        window.nbnbComprehensiveSort = { key: null, direction: "none" };
+    }
+    renderComprehensiveRecord();
+}
+
 async function comprehensiveRecord() {
+    window.nbnbComprehensiveSort = { key: null, direction: "none" };
     const modal = document.getElementById("comprehensiveRecordModal");
     const message = document.getElementById("comprehensiveRecordMessage");
     const select = document.getElementById("comprehensiveRecordYearSelect");
@@ -7200,6 +7222,7 @@ async function comprehensiveRecord() {
 function closeComprehensiveRecordDialog() {
     const modal = document.getElementById("comprehensiveRecordModal");
     if (modal) modal.style.display = "none";
+    window.nbnbComprehensiveSort = { key: null, direction: "none" };
 }
 
 function renderComprehensiveRecord() {
@@ -7218,7 +7241,11 @@ function renderComprehensiveRecord() {
         ["총 득점","totalScore"], ["리바운드","rebound"], ["어시스트","assist"],
         ["스틸","steal"], ["블록","block"], ["파울","foul"]
     ];
-    head.innerHTML = `<tr><th>순번</th><th>이름</th>${fields.map(f => `<th>${f[0]}</th>`).join("")}</tr>`;
+    const activeSort = window.nbnbComprehensiveSort || { key: null, direction: "none" };
+    head.innerHTML = `<tr><th>순번</th><th>이름</th>${fields.map(f => {
+        const direction = activeSort.key === f[1] ? activeSort.direction : "none";
+        return `<th><button type="button" class="comprehensive-sort-header" data-direction="${direction}" onclick="cycleComprehensiveSort('${f[1]}')"><span>${f[0]}</span><span class="comprehensive-sort-arrow" aria-hidden="true">↕</span></button></th>`;
+    }).join("")}</tr>`;
 
     const members = (Array.isArray(memberDirectoryRows) ? memberDirectoryRows : [])
         .map(row => ({
@@ -7273,6 +7300,23 @@ function renderComprehensiveRecord() {
         if (ay !== by) return ay - by;
         return a.name.localeCompare(b.name, "ko");
     });
+
+    // 선택한 통계 항목으로 정렬하되, 동률이면 기본 가입년도/이름 순서를 유지합니다.
+    const sortState = window.nbnbComprehensiveSort || { key: null, direction: "none" };
+    if (sortState.key && (sortState.direction === "asc" || sortState.direction === "desc")) {
+        const directionFactor = sortState.direction === "asc" ? 1 : -1;
+        sortedMembers.sort((a, b) => {
+            const aTotal = totals.get(a.name);
+            const bTotal = totals.get(b.name);
+            const aValue = aTotal ? (sortState.key === "gameCount" ? Object.keys(aTotal.gameKeys).length : Number(aTotal[sortState.key]) || 0) : -1;
+            const bValue = bTotal ? (sortState.key === "gameCount" ? Object.keys(bTotal.gameKeys).length : Number(bTotal[sortState.key]) || 0) : -1;
+            if (aValue !== bValue) return (aValue - bValue) * directionFactor;
+            const ay = a.joinYear || 9999;
+            const by = b.joinYear || 9999;
+            if (ay !== by) return ay - by;
+            return a.name.localeCompare(b.name, "ko");
+        });
+    }
 
     let sequence = 0;
     const rowsHtml = [];
@@ -7618,6 +7662,29 @@ let teamDataReadyPromise = null;
 let originalTeamData = [];
 let isTeamDataChanged = false;
 let isApplyingRemoteTeamData = false;
+let teamDataAutoSaveTimer = null;
+const NBNB_TEAM_DATA_STORAGE_KEY = "nbnbTeamData";
+const NBNB_TEAM_DATA_SAVED_AT_KEY = "nbnbTeamDataSavedAt";
+
+function saveTeamDataLocally() {
+    try {
+        const data = getCurrentTeamData();
+        localStorage.setItem(NBNB_TEAM_DATA_STORAGE_KEY, JSON.stringify(data));
+        localStorage.setItem(NBNB_TEAM_DATA_SAVED_AT_KEY, new Date().toISOString());
+        return true;
+    } catch (error) {
+        console.warn("기기 내 팀 명단 임시저장 실패:", error);
+        return false;
+    }
+}
+
+function scheduleTeamDataCloudSave() {
+    if (teamDataAutoSaveTimer) clearTimeout(teamDataAutoSaveTimer);
+    teamDataAutoSaveTimer = setTimeout(function() {
+        teamDataAutoSaveTimer = null;
+        if (isTeamDataChanged) saveTeamData();
+    }, 900);
+}
 
 function getCurrentTeamData() {
     return Array.from(document.querySelectorAll(".editable"))
@@ -7639,7 +7706,8 @@ async function saveTeamData() {
 
     const data = getCurrentTeamData();
 
-    localStorage.setItem("nbnbTeamData", JSON.stringify(data));
+    localStorage.setItem(NBNB_TEAM_DATA_STORAGE_KEY, JSON.stringify(data));
+    localStorage.setItem(NBNB_TEAM_DATA_SAVED_AT_KEY, new Date().toISOString());
 
     if (!window.firebaseDB || !window.firebaseFirestore) {
         console.log("Firebase 연결 대기 중...");
@@ -7673,6 +7741,10 @@ async function saveTeamData() {
 ================================= */
 
 function loadTeamData() {
+    /* 화면 진입 즉시 기기 저장본을 먼저 복원합니다.
+       Firebase 응답이 늦거나 오프라인이어도 명단이 빈 화면으로 보이지 않게 합니다. */
+    loadTeamDataFromLocalStorage();
+
     /* 이미 실시간 감시 중이면 최초 Firebase 반영 완료까지 대기 */
     if (teamDataUnsubscribe) {
         return teamDataReadyPromise || Promise.resolve();
@@ -7708,6 +7780,19 @@ function loadTeamData() {
                     return;
                 }
 
+                const cloudUpdatedAt = Date.parse(snapshot.data().updatedAt || "") || 0;
+                const localUpdatedAt = Date.parse(localStorage.getItem(NBNB_TEAM_DATA_SAVED_AT_KEY) || "") || 0;
+
+                // 이 기기에서 더 최근에 수정한 명단이 있으면 오래된 Firebase 값으로 덮어쓰지 않습니다.
+                if (localUpdatedAt > cloudUpdatedAt) {
+                    originalTeamData = getCurrentTeamData();
+                    isTeamDataChanged = true;
+                    saveTeamData();
+                    if (!firstSnapshotHandled) { firstSnapshotHandled = true; resolve(); }
+                    console.log("기기 내 최신 팀 명단을 유지하고 Firebase에 동기화합니다.");
+                    return;
+                }
+
                 ensureTeamPlayerRowsForData(firebaseData);
                 isApplyingRemoteTeamData = true;
                 const cells = document.querySelectorAll(".editable");
@@ -7715,7 +7800,8 @@ function loadTeamData() {
                     cell.innerText = firebaseData[index] !== undefined ? firebaseData[index] : "";
                 });
                 updateTeamCounts();
-                localStorage.setItem("nbnbTeamData", JSON.stringify(firebaseData));
+                localStorage.setItem(NBNB_TEAM_DATA_STORAGE_KEY, JSON.stringify(firebaseData));
+                localStorage.setItem(NBNB_TEAM_DATA_SAVED_AT_KEY, snapshot.data().updatedAt || new Date().toISOString());
                 originalTeamData = [...firebaseData];
                 isTeamDataChanged = false;
                 isApplyingRemoteTeamData = false;
@@ -7739,7 +7825,7 @@ function loadTeamData() {
 }
 
 function loadTeamDataFromLocalStorage() {
-    const savedData = localStorage.getItem("nbnbTeamData");
+    const savedData = localStorage.getItem(NBNB_TEAM_DATA_STORAGE_KEY);
     if (!savedData) return;
 
     try {
@@ -7811,6 +7897,8 @@ document.addEventListener("input", function(event) {
         }
         markTeamDataChanged();
         updateTeamCounts();
+        saveTeamDataLocally();
+        scheduleTeamDataCloudSave();
     }
 });
 
