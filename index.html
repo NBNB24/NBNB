@@ -2390,7 +2390,7 @@ body {
 
         <div class="footer">
 
-            NBNB Basketball Record System (version 2.0 by Sins)_2026.12.20
+            NBNB Basketball Record System (version 2.0 by Sins)_2026.12.19
 
         </div>
 
@@ -4623,6 +4623,12 @@ async function startGame() {
     if (!requireAdminAccess()) return;
 
     try {
+        // 메인 화면으로 이동하기 직전까지 화면에 남아 있던 팀/선수 관리 명단을
+        // 먼저 확보합니다. 오래된 localStorage/Firebase 응답이 이를 덮어쓰지 않게 합니다.
+        const visibleRosterSnapshot = getCurrentTeamData();
+        const visibleRosterTeams = getTeamsFromTable();
+        const hasVisibleRoster = visibleRosterTeams.length >= 2;
+        const visibleRosterSignature = hasVisibleRoster ? getBaseTeamSignature(visibleRosterTeams) : null;
         /*
          * Firebase 최초 동기화가 네트워크 상태에 따라 응답하지 않으면
          * 경기 시작 자체가 멈추는 문제를 방지한다.
@@ -4639,8 +4645,21 @@ async function startGame() {
             console.warn("팀 데이터 동기화 대기 중 오류. 현재 화면의 명단으로 진행합니다.", syncError);
         }
 
-        /* 현재 화면의 명단을 우선 확보 */
-        const teams = getTeamsFromTable();
+        /* 현재 화면의 명단을 우선 확보.
+           화면에 유효한 명단이 있었고 동기화 과정에서 달라졌다면 화면 명단을 우선합니다. */
+        let teams = getTeamsFromTable();
+        if (hasVisibleRoster && getBaseTeamSignature(teams) !== visibleRosterSignature) {
+            const editableCells = document.querySelectorAll(".editable");
+            isApplyingRemoteTeamData = true;
+            editableCells.forEach(function(cell, index) {
+                cell.innerText = visibleRosterSnapshot[index] !== undefined ? visibleRosterSnapshot[index] : "";
+            });
+            updateTeamCounts();
+            isApplyingRemoteTeamData = false;
+            saveTeamDataLocally();
+            teams = visibleRosterTeams;
+            console.warn("동기화된 명단이 화면의 팀/선수 관리 명단과 달라 화면 명단을 우선 적용했습니다.");
+        }
         console.log("입력된 팀:", teams);
 
         if (teams.length < 2) {
@@ -4663,7 +4682,7 @@ async function startGame() {
         // 메인/팀 관리 화면을 거쳐 다시 경기 시작을 눌렀다면
         // 진행 중인 경기 임시저장본을 먼저 복구합니다.
         // 복구 성공 시 createGames()를 호출하지 않아 트레이드 전 명단으로 초기화되지 않습니다.
-        if (restoreGameDraft()) {
+        if (restoreGameDraft(teams)) {
             return;
         }
 
@@ -4893,6 +4912,8 @@ function createGames(teams) {
     }
 
     window.nbnbGames = games;
+    // 임시 경기표가 어느 팀/선수 관리 명단에서 시작됐는지 식별합니다.
+    window.nbnbGameBaseTeamSignature = getBaseTeamSignature(teams);
     // 팀/선수 관리 화면을 거쳐 다시 경기 시작을 눌러도 기존 트레이드를 복원합니다.
     window.nbnbTradeLog = restorePersistentGameTrades(teams, games);
     renderGameTabs();
@@ -5461,6 +5482,7 @@ function saveGameDraft(active) {
                 ? Number(window.currentGameIndex)
                 : (Number.isInteger(Number(previous.currentGameIndex)) ? Number(previous.currentGameIndex) : 0),
             games: window.nbnbGames,
+            baseTeamSignature: window.nbnbGameBaseTeamSignature || getDraftBaseTeamSignature(window.nbnbGames),
             tradeLog: window.nbnbTradeLog || [],
             gameRecordData: window.gameRecordData || {},
             gameBonusPlayerData: window.gameBonusPlayerData || {},
@@ -5480,12 +5502,38 @@ document.addEventListener("visibilitychange", function() {
     if (document.visibilityState === "hidden") saveGameDraft();
 });
 
-function restoreGameDraft() {
+function getDraftBaseTeamSignature(games) {
+    const firstSeen = {};
+    (Array.isArray(games) ? games : []).forEach(function(game) {
+        [game && game.team1, game && game.team2].forEach(function(team) {
+            if (team && team.name && !firstSeen[team.name]) {
+                firstSeen[team.name] = { name: team.name, players: Array.isArray(team.players) ? team.players.slice() : [] };
+            }
+        });
+    });
+    const ordered = ["A", "B", "C"].filter(function(name) { return firstSeen[name]; }).map(function(name) { return firstSeen[name]; });
+    return getBaseTeamSignature(ordered);
+}
+
+function restoreGameDraft(currentTeams) {
     let draft = null;
     try { draft = JSON.parse(localStorage.getItem(NBNB_GAME_DRAFT_KEY) || "null"); }
     catch (error) { console.warn("경기 임시 저장 데이터를 읽지 못했습니다.", error); return false; }
     if (!draft || draft.version !== 1 || !Array.isArray(draft.games) || !draft.games.length) return false;
 
+    // 저장하지 않고 팀 수/선수 구성을 바꿨다면 이전 경기 임시저장은 폐기하고
+    // 현재 팀/선수 관리 명단으로 새 경기표를 만듭니다.
+    const currentSignature = getBaseTeamSignature(currentTeams || getTeamsFromTable());
+    const draftSignature = draft.baseTeamSignature || getDraftBaseTeamSignature(draft.games);
+    if (draftSignature !== currentSignature) {
+        console.warn("팀/선수 관리 명단이 이전 경기 임시저장본과 달라 이전 경기 상태를 복원하지 않습니다.");
+        try { localStorage.removeItem(NBNB_GAME_DRAFT_KEY); } catch (removeError) {}
+        window.nbnbGameDraftCompleted = false;
+        window.nbnbGameBaseTeamSignature = currentSignature;
+        return false;
+    }
+
+    window.nbnbGameBaseTeamSignature = currentSignature;
     window.nbnbGames = draft.games;
     window.nbnbTradeLog = Array.isArray(draft.tradeLog) ? draft.tradeLog : [];
     window.gameRecordData = draft.gameRecordData && typeof draft.gameRecordData === "object" ? draft.gameRecordData : {};
