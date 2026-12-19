@@ -4346,6 +4346,7 @@ async function submitAdminCredentialChange() {
 
     try {
         if (confirmButton) { confirmButton.disabled = true; confirmButton.textContent = "변경 중..."; }
+        let credentialChanged = false;
         const credential = window.firebaseAuth.EmailAuthProvider.credential(user.email, passwordCurrent);
         await window.firebaseAuth.reauthenticateWithCredential(user, credential);
 
@@ -4356,6 +4357,7 @@ async function submitAdminCredentialChange() {
             if (config && config.loginId && config.loginId !== currentId) throw new Error("운영진 아이디 정보가 변경되었습니다. 창을 닫고 다시 시도해주세요.");
             await saveNbnbAdminLoginConfig(newId, user.email, user.uid);
             alert("운영진 아이디가 변경되었습니다. 다음 로그인부터 새 아이디를 사용해주세요.");
+            credentialChanged = true;
         } else {
             const newPassword = document.getElementById("adminPasswordNew")?.value || "";
             const confirmPassword = document.getElementById("adminPasswordConfirm")?.value || "";
@@ -4364,8 +4366,13 @@ async function submitAdminCredentialChange() {
             if (newPassword === passwordCurrent) { if (error) error.textContent = "현재 비밀번호와 다른 비밀번호를 입력해주세요."; return; }
             await window.firebaseAuth.updatePassword(user, newPassword);
             alert("운영진 비밀번호가 변경되었습니다. 다음 로그인부터 새 비밀번호를 사용해주세요.");
+            credentialChanged = true;
         }
         closeAdminCredentialWindow();
+        // 계정 변경 완료 안내창을 닫은 직후 운영진 세션을 자동 종료합니다.
+        if (credentialChanged) {
+            await window.firebaseAuth.signOut(window.firebaseAuthInstance);
+        }
     } catch (changeError) {
         console.error("운영진 계정 변경 오류:", changeError);
         const code = changeError && changeError.code ? changeError.code : "";
