@@ -4355,7 +4355,7 @@ async function submitAdminCredentialChange() {
             const currentId = config && config.loginId ? config.loginId : String(user.email || "").replace(/@nbnb-admin\.local$/, "");
             if (config && config.loginId && config.loginId !== currentId) throw new Error("운영진 아이디 정보가 변경되었습니다. 창을 닫고 다시 시도해주세요.");
             await saveNbnbAdminLoginConfig(newId, user.email, user.uid);
-            alert("운영진 아이디가 Firebase에 저장되었습니다. 다음 로그인부터 새 아이디를 사용해주세요. 비밀번호와 기존 데이터는 유지됩니다.");
+            alert("운영진 아이디가 변경되었습니다. 다음 로그인부터 새 아이디를 사용해주세요.");
         } else {
             const newPassword = document.getElementById("adminPasswordNew")?.value || "";
             const confirmPassword = document.getElementById("adminPasswordConfirm")?.value || "";
@@ -4363,7 +4363,7 @@ async function submitAdminCredentialChange() {
             if (newPassword !== confirmPassword) { if (error) error.textContent = "새 비밀번호가 서로 일치하지 않습니다."; return; }
             if (newPassword === passwordCurrent) { if (error) error.textContent = "현재 비밀번호와 다른 비밀번호를 입력해주세요."; return; }
             await window.firebaseAuth.updatePassword(user, newPassword);
-            alert("운영진 비밀번호가 Firebase Authentication에서 변경되었습니다. 다음 로그인부터 새 비밀번호를 사용해주세요.");
+            alert("운영진 비밀번호가 변경되었습니다. 다음 로그인부터 새 비밀번호를 사용해주세요.");
         }
         closeAdminCredentialWindow();
     } catch (changeError) {
