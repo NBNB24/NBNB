@@ -2390,7 +2390,7 @@ body {
 
         <div class="footer">
 
-            NBNB Basketball Record System (version 2.0 by Sins)_2026.12.200
+            NBNB Basketball Record System (version 2.0 by Sins)_2026.12.20
 
         </div>
 
@@ -4660,6 +4660,13 @@ async function startGame() {
             console.warn("팀 명단 저장 중 오류. 경기 기록표는 계속 생성합니다.", saveError);
         }
 
+        // 메인/팀 관리 화면을 거쳐 다시 경기 시작을 눌렀다면
+        // 진행 중인 경기 임시저장본을 먼저 복구합니다.
+        // 복구 성공 시 createGames()를 호출하지 않아 트레이드 전 명단으로 초기화되지 않습니다.
+        if (restoreGameDraft()) {
+            return;
+        }
+
         const mainScreen = document.getElementById("mainScreen");
         const teamScreen = document.getElementById("teamScreen");
         const gameScreen = document.getElementById("gameScreen");
@@ -4857,6 +4864,8 @@ function cloneTeamForGame(team) {
    - 3팀: 1·2·3경기 = 원래팀 / 4·5·6경기 = 트레이드팀
 ================================= */
 function createGames(teams) {
+    // 새 경기표를 실제로 생성하는 경우에만 임시저장 완료 잠금을 해제합니다.
+    window.nbnbGameDraftCompleted = false;
     let games = [];
     const originalTeams = {};
     teams.forEach(function(team) { originalTeams[team.name] = cloneTeamForGame(team); });
@@ -4884,7 +4893,8 @@ function createGames(teams) {
     }
 
     window.nbnbGames = games;
-    window.nbnbTradeLog = [];
+    // 팀/선수 관리 화면을 거쳐 다시 경기 시작을 눌러도 기존 트레이드를 복원합니다.
+    window.nbnbTradeLog = restorePersistentGameTrades(teams, games);
     renderGameTabs();
     openGame(0);
 }
@@ -4897,6 +4907,81 @@ function createGames(teams) {
    - 현재 경기 다음 경기부터 적용
 ================================= */
 window.nbnbTradeLog = window.nbnbTradeLog || [];
+
+const NBNB_PERSISTENT_TRADE_KEY = "nbnbPersistentGameTrades_v1";
+
+function getBaseTeamSignature(teams) {
+    return JSON.stringify((teams || []).map(function(team) {
+        return { name: team.name, players: (team.players || []).slice() };
+    }));
+}
+
+function savePersistentGameTrades(teams, tradeLog) {
+    try {
+        localStorage.setItem(NBNB_PERSISTENT_TRADE_KEY, JSON.stringify({
+            version: 1,
+            baseSignature: getBaseTeamSignature(teams),
+            tradeLog: Array.isArray(tradeLog) ? tradeLog : [],
+            savedAt: new Date().toISOString()
+        }));
+        return true;
+    } catch (error) {
+        console.warn("트레이드 상태 영구 저장 실패:", error);
+        return false;
+    }
+}
+
+function restorePersistentGameTrades(teams, games) {
+    let saved = null;
+    try { saved = JSON.parse(localStorage.getItem(NBNB_PERSISTENT_TRADE_KEY) || "null"); }
+    catch (error) { console.warn("저장된 트레이드 상태를 읽지 못했습니다.", error); }
+    if (!saved || saved.version !== 1 || saved.baseSignature !== getBaseTeamSignature(teams) || !Array.isArray(saved.tradeLog)) {
+        if (saved && saved.baseSignature !== getBaseTeamSignature(teams)) {
+            // 기본 팀 명단 자체가 바뀐 경우 이전 트레이드는 새 명단에 적용하지 않습니다.
+            localStorage.removeItem(NBNB_PERSISTENT_TRADE_KEY);
+        }
+        return [];
+    }
+
+    const rosters = {};
+    teams.forEach(function(team) { rosters[team.name] = (team.players || []).slice(); });
+    const logs = saved.tradeLog.slice().sort(function(a, b) { return Number(a.afterGame) - Number(b.afterGame); });
+    let logIndex = 0;
+    games.forEach(function(game) {
+        while (logIndex < logs.length && Number(logs[logIndex].afterGame) < Number(game.number)) {
+            (logs[logIndex].transfers || []).forEach(function(transfer) {
+                const source = rosters[transfer.from];
+                const destination = rosters[transfer.to];
+                if (!source || !destination) return;
+                const playerIndex = source.indexOf(transfer.player);
+                if (playerIndex >= 0) source.splice(playerIndex, 1);
+                if (!destination.includes(transfer.player)) destination.push(transfer.player);
+            });
+            logIndex++;
+        }
+        [game.team1, game.team2].forEach(function(team) {
+            if (team && rosters[team.name]) team.players = rosters[team.name].slice();
+        });
+    });
+    return logs;
+}
+
+function getPlayerPositionIndex(player) {
+    const targetName = String(player || "").trim();
+    if (!targetName) return -1;
+
+    const rows = document.querySelectorAll("#teamScreen .team-table tr.player-roster-row");
+    for (const row of rows) {
+        const cells = row.querySelectorAll("td");
+        // 첫 번째 td는 번호/구분 칸이며, 이후 9칸이 A/B/C팀의 가드·포워드·센터입니다.
+        for (let column = 1; column <= 9; column++) {
+            if (cells[column] && String(cells[column].innerText || "").trim() === targetName) {
+                return (column - 1) % 3;
+            }
+        }
+    }
+    return -1;
+}
 
 function getFutureTeamRosters() {
     const games = window.nbnbGames || [];
@@ -5106,15 +5191,31 @@ function syncLatestTradeToTeamManagement(transfers, afterGameNumber) {
         const className = "trade-" + String(transfer.from || "").toLowerCase() + String(transfer.to || "").toLowerCase();
         if (!directionClasses.includes(className)) return;
         if (!grouped[className]) grouped[className] = [];
-        grouped[className].push(transfer.player);
+        const positionIndex = Number.isInteger(transfer.positionIndex) ? transfer.positionIndex : getPlayerPositionIndex(transfer.player);
+        grouped[className].push({ player: transfer.player, positionIndex: positionIndex });
     });
 
     Object.keys(grouped).forEach(function(className) {
         const cells = Array.from(table.querySelectorAll("." + className));
-        grouped[className].slice(0, cells.length).forEach(function(player, index) {
-            cells[index].textContent = player;
-            cells[index].dataset.tradeAfterGame = String(afterGameNumber);
-            cells[index].title = afterGameNumber + "경기 기준 최신 트레이드";
+        const assigned = new Set();
+        grouped[className].forEach(function(entry) {
+            // 먼저 선수의 원래 포지션 칸에 배치합니다.
+            let targetIndex = Number(entry.positionIndex);
+            if (!Number.isInteger(targetIndex) || targetIndex < 0 || targetIndex >= cells.length || assigned.has(targetIndex)) {
+                targetIndex = -1;
+            }
+            // 같은 포지션 선수가 겹치거나 원래 포지션을 찾지 못하면
+            // 아직 사용하지 않은 포지션 칸(가드→포워드→센터 순)에 배치합니다.
+            if (targetIndex < 0) {
+                targetIndex = cells.findIndex(function(cell, index) {
+                    return !assigned.has(index);
+                });
+            }
+            if (targetIndex < 0) return;
+            assigned.add(targetIndex);
+            cells[targetIndex].textContent = entry.player;
+            cells[targetIndex].dataset.tradeAfterGame = String(afterGameNumber);
+            cells[targetIndex].title = afterGameNumber + "경기 기준 최신 트레이드";
         });
     });
 
@@ -5142,7 +5243,12 @@ function confirmGameTrade() {
     teams.forEach(function(destinationTeam) {
         const row = selections[destinationTeam.name];
         row.players.forEach(function(entry) {
-            if (entry) transfers.push({ from: entry.team, to: destinationTeam.name, player: entry.player });
+            if (entry) transfers.push({
+                from: entry.team,
+                to: destinationTeam.name,
+                player: entry.player,
+                positionIndex: getPlayerPositionIndex(entry.player)
+            });
         });
     });
     transfers.forEach(function(transfer) {
@@ -5176,6 +5282,8 @@ function confirmGameTrade() {
 
     // 가장 최근에 실행한 경기 기준으로 팀/선수 관리의 색상별 트레이드 칸을 갱신합니다.
     syncLatestTradeToTeamManagement(transfers, games[currentIndex].number);
+    // 경기 화면을 나갔다가 새로 경기 시작을 해도 트레이드 이력을 유지합니다.
+    savePersistentGameTrades(getTeamsFromTable(), window.nbnbTradeLog);
     saveGameDraft(true);
     closeGameTradeModal();
     alert((games[currentIndex + 1].number) + "경기부터 선택한 상대 팀 선수가 해당 팀으로 이동합니다.");
@@ -5349,7 +5457,9 @@ function saveGameDraft(active) {
             version: 1,
             savedAt: new Date().toISOString(),
             active: typeof active === "boolean" ? active : previous.active !== false,
-            currentGameIndex: Number.isInteger(Number(window.currentGameIndex)) ? Number(window.currentGameIndex) : 0,
+            currentGameIndex: window.currentGameIndex !== null && window.currentGameIndex !== undefined && Number.isInteger(Number(window.currentGameIndex))
+                ? Number(window.currentGameIndex)
+                : (Number.isInteger(Number(previous.currentGameIndex)) ? Number(previous.currentGameIndex) : 0),
             games: window.nbnbGames,
             tradeLog: window.nbnbTradeLog || [],
             gameRecordData: window.gameRecordData || {},
@@ -5383,7 +5493,8 @@ function restoreGameDraft() {
     const ageItems = document.querySelectorAll(".age-score-item");
     const savedAgePlayers = Array.isArray(draft.ageScorePlayers) ? draft.ageScorePlayers : [];
     ageItems.forEach(function(item, index) { item.innerText = savedAgePlayers[index] || ""; });
-    if (draft.active === false) return false;
+    // 이전 버전에서는 메인으로 돌아갈 때 active=false로 저장했으므로,
+    // 기존 임시저장본도 경기 완료(저장 성공 후 삭제) 전까지는 이어하기 대상으로 취급합니다.
 
     const mainScreen = document.getElementById("mainScreen");
     const teamScreen = document.getElementById("teamScreen");
@@ -6923,23 +7034,12 @@ async function confirmSaveGame() {
 ================================= */
 
 function goMainFromGame() {
+    // 현재 경기 번호와 경기/트레이드 상태를 유지한 채 메인으로 이동합니다.
+    // active=true로 저장해야 다음 startGame()에서 이어하기가 가능합니다.
+    saveGameDraft(true);
 
-
-    document.getElementById(
-        "gameScreen"
-    ).style.display = "none";
-
-
-    document.getElementById(
-        "mainScreen"
-    ).style.display = "flex";
-
-
-    /* 선택된 경기 초기화 */
-
-    window.currentGameIndex = null;
-
-    saveGameDraft(false);
+    document.getElementById("gameScreen").style.display = "none";
+    document.getElementById("mainScreen").style.display = "flex";
 }
 
 
