@@ -1626,7 +1626,7 @@ body {
 .game-trade-dialog .game-trade-help,
 .game-trade-dialog .game-trade-validation { color: #fff !important; }
 .game-trade-dialog button { color: #000 !important; }
-.game-trade-help { margin: 0 0 16px; color: #000; font-size: 13px; line-height: 1.55; }
+.game-trade-help { margin: 0 0 16px; color: #fff; font-size: 13px; line-height: 1.55; }
 .game-trade-section { margin: 14px 0; padding: 13px; border: 1px solid #e2e6ec; border-radius: 12px; }
 .game-trade-section h4 { margin: 0 0 11px; font-size: 15px; }
 .game-trade-team-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; }
@@ -5391,7 +5391,7 @@ function syncLatestTradeToTeamManagement(transfers, afterGameNumber) {
 
 function confirmGameTrade() {
     if (!validateGameTradeSelection()) {
-        alert("각 팀의 보호 멤버 1명과 트레이드 멤버 1명 또는 2명을 선택하고, 모든 팀의 트레이드 인원수를 동일하게 맞춰주세요.");
+        alert("모든 팀의 트레이드 인원수를 동일하게 맞춰주세요.");
         return;
     }
 
@@ -5452,7 +5452,7 @@ function confirmGameTrade() {
     savePersistentGameTrades(getTeamsFromTable(), window.nbnbTradeLog);
     saveGameDraft(true);
     closeGameTradeModal();
-    alert((games[currentIndex + 1].number) + "경기부터 선택한 상대 팀 선수가 해당 팀으로 이동합니다.");
+    alert((games[currentIndex + 1].number) + "경기부터 트레이드 적용된 팀으로 진행합니다.");
 }
 
 /* =================================
