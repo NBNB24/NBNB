@@ -3210,8 +3210,8 @@ body {
         <h3 id="gameResetTitle">기록 초기화</h3>
         <div class="game-reset-message">기록을 전부 0으로 초기화 할까요?</div>
         <div class="game-save-dialog-actions">
-            <button type="button" class="game-save-cancel" onclick="closeResetGameDialog()">취소</button>
             <button type="button" class="game-save-confirm" onclick="confirmResetGameRecord()">확인</button>
+            <button type="button" class="game-save-cancel" onclick="closeResetGameDialog()">취소</button>
         </div>
     </div>
 </div>
@@ -3222,7 +3222,7 @@ body {
         <h3 id="gameTradeTitle">경기 트레이드</h3>
         <p class="game-trade-help">각 팀에서 보호할 선수 1명, 트레이드할 선수 1명 또는 2명을 선택 후<br>확인을 누르면 트레이드가 됩니다.</p>
         <div id="gameTradeTeamCards" class="game-trade-team-grid"></div>
-        <p id="gameTradeValidation" class="game-trade-validation">각 팀의 보호 선수 1명과 트레이드 선수 1명 또는 2명을 선택해주세요. 모든 팀의 트레이드 인원수는 같아야 합니다.</p>
+        <p id="gameTradeValidation" class="game-trade-validation" style="display:none;" aria-hidden="true"></p>
         <div class="game-save-dialog-actions">
             <button type="button" class="game-save-confirm" onclick="confirmGameTrade()">확인</button>
             <button type="button" class="game-save-cancel" onclick="closeGameTradeModal()">닫기</button>
@@ -3253,8 +3253,8 @@ body {
         <label for="gameSaveName">기록명</label>
         <input id="gameSaveName" type="text" maxlength="60" placeholder="예: 9월 4일 NBNB 친선경기" onkeydown="if(event.key === 'Enter') confirmSaveGame();">
         <div class="game-save-dialog-actions">
-            <button type="button" class="game-save-cancel" onclick="closeSaveGameDialog()">취소</button>
             <button type="button" class="game-save-confirm" onclick="confirmSaveGame()">확인</button>
+            <button type="button" class="game-save-cancel" onclick="closeSaveGameDialog()">취소</button>
         </div>
     </div>
 </div>
@@ -4160,7 +4160,10 @@ async function openMemberDirectory() {
 }
 
 async function closeMemberDirectory() {
-    // 닫기를 누르는 순간 로컬에 먼저 저장하고, Firebase 연결 시 클라우드에도 저장합니다.
+    // 닫기 전에 회원구분별로 묶고, 각 그룹 안에서는 가입년도 오름차순으로 정렬합니다.
+    memberDirectorySortRows();
+    renderMemberDirectoryRows();
+    // 정렬된 명부를 로컬과 클라우드에 저장합니다.
     memberDirectoryWithdrawals = document.getElementById("memberDirectoryWithdrawals")?.value ?? memberDirectoryWithdrawals;
     saveMemberDirectoryLocal();
     const cloudSaved = await saveMemberDirectoryCloud();
@@ -4259,7 +4262,7 @@ function renderMemberDirectoryRows() {
         const activityOpts = ["", "여", "부"].map(v => `<option value="${v}" ${r.activity === v ? "selected" : ""}>${v || "선택"}</option>`).join("");
         const positionOpts = ["", "가드", "포워드", "센터"].map(v => `<option value="${v}" ${r.position === v ? "selected" : ""}>${v || "선택"}</option>`).join("");
         const input = (field, type="text") => `<input type="${type}" data-row="${i}" data-field="${field}" value="${memberDirectoryEscape(r[field])}">`;
-        const rowClass = String(r.memo || "").includes("부상") ? "member-injured" : ({"명예회원":"member-honorary","운영진":"member-admin","정회원":"member-regular"}[r.type] || "");
+        const rowClass = String(r.memo || "").trim() !== "" ? "member-injured" : ({"명예회원":"member-honorary","운영진":"member-admin","정회원":"member-regular"}[r.type] || "");
         const deleteCell = memberDirectoryEditMode ? `<button type="button" class="member-directory-delete-button" title="이 행 삭제" aria-label="${i+1}번 행 삭제" onclick="requestDeleteMemberDirectoryRow(${i})">−</button>` : "";
         return `<tr class="${rowClass}"><td class="locked-cell">${deleteCell}</td><td class="locked-cell">${i+1}</td><td class="locked-cell" data-category-seq="${i}">${categoryIndex}</td><td><select data-row="${i}" data-field="type">${opts}</select></td><td>${input("year","number")}</td><td>${input("name")}</td><td>${input("birth")}</td><td><select data-row="${i}" data-field="position">${positionOpts}</select></td><td><select data-row="${i}" data-field="activity">${activityOpts}</select></td><td>${input("number")}</td><td>${input("note")}</td><td>${input("memo")}</td></tr>`;
     }).join("");
@@ -4292,7 +4295,7 @@ function memberDirectoryCellChanged(event) {
         const tr = el.closest("tr");
         if (tr) {
             tr.classList.remove("member-honorary", "member-admin", "member-regular", "member-injured");
-            const nextClass = String(memberDirectoryRows[row].memo || "").includes("부상") ? "member-injured" : ({"명예회원":"member-honorary","운영진":"member-admin","정회원":"member-regular"}[memberDirectoryRows[row].type] || "");
+            const nextClass = String(memberDirectoryRows[row].memo || "").trim() !== "" ? "member-injured" : ({"명예회원":"member-honorary","운영진":"member-admin","정회원":"member-regular"}[memberDirectoryRows[row].type] || "");
             if (nextClass) tr.classList.add(nextClass);
         }
     }
