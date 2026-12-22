@@ -1800,7 +1800,7 @@ body {
 
 .readonly-game-heading-score {
     flex-shrink: 0;
-    color: #f58220;
+    color: #fff;
     white-space: nowrap;
     font-size: 16px;
 }
@@ -2302,6 +2302,39 @@ body {
 .admin-settings-credential-buttons button{flex:1;min-height:42px;border:1px solid #cbd2df;border-radius:8px;background:#f7f8fa;color:#172033;font-weight:700;cursor:pointer;}
 .admin-settings-save-status{min-height:18px;margin-top:9px;font-size:12px;color:#667085;}
 
+
+/* 경기기록 필터: 제목은 왼쪽, 년도/월 선택은 오른쪽 끝에 정렬 */
+.game-history-title-row {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+.game-history-title-row .game-history-title {
+    flex: 0 1 auto;
+    min-width: 0;
+    white-space: nowrap;
+}
+.game-history-filter-group {
+    flex: 0 0 auto !important;
+    margin-left: auto;
+    display: flex;
+    justify-content: flex-end !important;
+    align-items: center;
+    gap: 8px;
+}
+.game-history-month-select {
+    text-align: center !important;
+    text-align-last: center !important;
+}
+@media (max-width: 600px) {
+    .game-history-title-row { gap: 8px; }
+    .game-history-title-row .game-history-title { font-size: 18px !important; }
+    .game-history-filter-group { gap: 6px; }
+    .game-history-month-select { min-width: 88px; }
+}
+
 </style>
 
 <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
@@ -2431,7 +2464,7 @@ body {
 
         <div class="footer">
 
-            NBNB Basketball Record System (version 2.0 by Sins)_2026.12.20
+            NBNB Basketball Record System (version 2.0 by Sins)_2026.12.21
 
         </div>
 
@@ -3645,7 +3678,7 @@ async function showSavedGameRecord(recordId) {
         const finalScore = getRecordedGameScore(record, game, recordedQuarters);
 
         html += `<div class="readonly-game-block">
-            <div class="readonly-game-heading"><span>${game.number}경기 · ${escapeHtml(game.team1.name)}팀 vs ${escapeHtml(game.team2.name)}팀 · ${quarterCount}쿼터</span><span class="readonly-game-heading-score">${finalScore.left} : ${finalScore.right}</span></div>`;
+            <div class="readonly-game-heading"><span>${game.number}경기 · ${escapeHtml(game.team1.name)}팀 vs ${escapeHtml(game.team2.name)}팀 · ${quarterCount}쿼터</span><span class="readonly-game-heading-score">${escapeHtml(game.team1.name)}팀 ${finalScore.left} : ${escapeHtml(game.team2.name)}팀 ${finalScore.right}</span></div>`;
 
         recordedQuarters.forEach(function(q) {
             const left = getMergedHistoryRows(record, game, q, game.team1.name);
@@ -7711,9 +7744,10 @@ function renderComprehensiveRecord() {
         const games = Array.isArray(record.data.games) ? record.data.games : [];
         games.forEach(game => {
             if (!game || !game.team1 || !game.team2) return;
+            const recordedQuarters = getRecordedQuarters(record, game);
+            if (!recordedQuarters.length) return;
             const gameKey = String(record.id) + ":" + String(game.number);
-            const quarterCount = Math.max(0, Number(game.quarter) || 0);
-            for (let quarter = 1; quarter <= quarterCount; quarter++) {
+            recordedQuarters.forEach(quarter => {
                 [game.team1.name, game.team2.name].forEach(teamName => {
                     getMergedHistoryRows(record, game, quarter, teamName).forEach(row => {
                         const name = String(row.name || "").trim();
@@ -7731,7 +7765,7 @@ function renderComprehensiveRecord() {
                         addPersonalRecordStats(target, row);
                     });
                 });
-            }
+            });
         });
     });
 
@@ -7884,10 +7918,11 @@ function collectPersonalRecordStats(year, nickname) {
         games.forEach(function(game) {
             if (!game || !game.team1 || !game.team2) return;
 
-            let appearedInThisGame = false;
-            const quarterCount = Math.max(0, Number(game.quarter) || 0);
+            const recordedQuarters = getRecordedQuarters(record, game);
+            if (!recordedQuarters.length) return;
 
-            for (let quarter = 1; quarter <= quarterCount; quarter++) {
+            let appearedInThisGame = false;
+            recordedQuarters.forEach(function(quarter) {
                 [game.team1.name, game.team2.name].forEach(function(teamName) {
                     const rows = getMergedHistoryRows(record, game, quarter, teamName);
                     rows.forEach(function(row) {
@@ -7897,7 +7932,7 @@ function collectPersonalRecordStats(year, nickname) {
                         addPersonalRecordStats(overall, row);
                     });
                 });
-            }
+            });
 
             if (appearedInThisGame) {
                 const gameKey = String(record.id) + ":" + String(game.number);
