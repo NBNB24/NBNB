@@ -1625,8 +1625,9 @@ body {
 .game-trade-dialog, .game-trade-dialog * { color: #000 !important; }
 .game-trade-dialog .game-trade-help,
 .game-trade-dialog .game-trade-validation { color: #fff !important; }
+.game-trade-dialog #gameTradeTitle { color: #fff !important; }
 .game-trade-dialog button { color: #000 !important; }
-.game-trade-help { margin: 0 0 16px; color: #fff; font-size: 13px; line-height: 1.55; }
+.game-trade-help { margin: 0 0 16px; color: #000; font-size: 13px; line-height: 1.55; }
 .game-trade-section { margin: 14px 0; padding: 13px; border: 1px solid #e2e6ec; border-radius: 12px; }
 .game-trade-section h4 { margin: 0 0 11px; font-size: 15px; }
 .game-trade-team-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; }
@@ -2466,7 +2467,7 @@ body {
 
         <div class="footer">
 
-            NBNB Basketball Record System (version 2.0 by Sins)_2026.12.19
+            NBNB Basketball Record System (version 2.0 by Sins)_2026.12.22
 
         </div>
 
@@ -3219,7 +3220,7 @@ body {
 <div id="gameTradeModal" class="game-save-modal" style="display:none;">
     <div class="game-save-dialog game-trade-dialog" role="dialog" aria-modal="true" aria-labelledby="gameTradeTitle">
         <h3 id="gameTradeTitle">경기 트레이드</h3>
-        <p class="game-trade-help">각 팀에서 보호할 선수 1명과 트레이드할 선수 1명 또는 2명을 선택하세요. 모든 팀의 트레이드 인원수는 같아야 합니다. 확인하면 다음 경기부터 선택한 선수들이 팀 간 교환됩니다.</p>
+        <p class="game-trade-help">각 팀에서 보호할 선수 1명, 트레이드할 선수 1명 또는 2명을 선택 후 확인을 누르면 트레이드가 됩니다.</p>
         <div id="gameTradeTeamCards" class="game-trade-team-grid"></div>
         <p id="gameTradeValidation" class="game-trade-validation">각 팀의 보호 선수 1명과 트레이드 선수 1명 또는 2명을 선택해주세요. 모든 팀의 트레이드 인원수는 같아야 합니다.</p>
         <div class="game-save-dialog-actions">
@@ -5391,7 +5392,7 @@ function syncLatestTradeToTeamManagement(transfers, afterGameNumber) {
 
 function confirmGameTrade() {
     if (!validateGameTradeSelection()) {
-        alert("모든 팀의 트레이드 인원수를 동일하게 맞춰주세요.");
+        alert("각 팀의 보호 멤버 1명과 트레이드 멤버 1명 또는 2명을 선택하고, 모든 팀의 트레이드 인원수를 동일하게 맞춰주세요.");
         return;
     }
 
@@ -5452,7 +5453,7 @@ function confirmGameTrade() {
     savePersistentGameTrades(getTeamsFromTable(), window.nbnbTradeLog);
     saveGameDraft(true);
     closeGameTradeModal();
-    alert((games[currentIndex + 1].number) + "경기부터 트레이드 적용된 팀으로 진행합니다.");
+    alert((games[currentIndex + 1].number) + "경기부터 선택한 상대 팀 선수가 해당 팀으로 이동합니다.");
 }
 
 /* =================================
