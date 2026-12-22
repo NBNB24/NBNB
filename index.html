@@ -4266,8 +4266,14 @@ function renderMemberDirectoryRows() {
         const deleteCell = memberDirectoryEditMode ? `<button type="button" class="member-directory-delete-button" title="이 행 삭제" aria-label="${i+1}번 행 삭제" onclick="requestDeleteMemberDirectoryRow(${i})">−</button>` : "";
         return `<tr class="${rowClass}"><td class="locked-cell">${deleteCell}</td><td class="locked-cell">${i+1}</td><td class="locked-cell" data-category-seq="${i}">${categoryIndex}</td><td><select data-row="${i}" data-field="type">${opts}</select></td><td>${input("year","number")}</td><td>${input("name")}</td><td>${input("birth")}</td><td><select data-row="${i}" data-field="position">${positionOpts}</select></td><td><select data-row="${i}" data-field="activity">${activityOpts}</select></td><td>${input("number")}</td><td>${input("note")}</td><td>${input("memo")}</td></tr>`;
     }).join("");
-    body.querySelectorAll("input,select").forEach(el => {
+    // 입력칸은 input 이벤트, 선택칸은 change 이벤트만 사용합니다.
+    // select의 input/change가 연속 발생하면서 정렬·재렌더링 후 인접 행까지
+    // 같은 값으로 덮어쓰는 문제를 방지합니다.
+    body.querySelectorAll("input").forEach(el => {
         el.addEventListener("input", memberDirectoryCellChanged);
+        el.addEventListener("change", memberDirectoryCellChanged);
+    });
+    body.querySelectorAll("select").forEach(el => {
         el.addEventListener("change", memberDirectoryCellChanged);
     });
     updateMemberDirectorySummary();
