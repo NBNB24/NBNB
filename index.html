@@ -2289,7 +2289,7 @@ body {
             <div class="basketball">
 
                 <img
-                    src="https://i.postimg.cc/0jGpzzf7/NBlogo.png"
+                    src="https://i.postimg.cc/BQBWfGWf/FD05DB14-1895-4F4E-92C9-BD9D4178E961.png"
                     alt="NBNB Logo"
                 >
 
@@ -3268,7 +3268,7 @@ body {
         <label for="personalRecordYear">년도 선택</label>
         <select id="personalRecordYear" class="personal-record-year-select" aria-label="개인 기록 년도 선택"></select>
         <label for="personalRecordName" style="margin-top:14px;">이름(닉네임)</label>
-        <input id="personalRecordName" type="text" maxlength="30" placeholder="본인 이름 또는 닉네임"
+        <input id="personalRecordName" type="text" maxlength="30" placeholder="본인의 닉네임을 입력하세요."
                onkeydown="if(event.key === 'Enter') confirmPersonalRecord();">
         <div class="game-save-dialog-actions">
             <button type="button" class="game-save-cancel" onclick="closeSettingsDialog()">닫기</button>
@@ -7677,7 +7677,7 @@ function renderComprehensiveRecord() {
     body.innerHTML = rowsHtml.join("");
     if (message) {
         message.textContent = rowsHtml.length
-            ? `${year}년 경기기록 기준 · 회원명부 등록 회원 중 경기기록이 있는 회원만 표시 및 집계 · 회원명부 가입년도 순 정렬`
+            ? `${year}년 경기 종합기록`
             : `해당 연도에 경기기록이 있는 회원이 없습니다.`;
     }
 }
