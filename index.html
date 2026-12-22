@@ -1623,6 +1623,8 @@ body {
 .trade-launch-button { background: #52677f; font-size: 14px; font-weight: 700; min-width: 76px; }
 .game-trade-dialog { width: min(760px, calc(100vw - 28px)); max-width: 760px; max-height: 88vh; overflow-y: auto; }
 .game-trade-dialog, .game-trade-dialog * { color: #000 !important; }
+.game-trade-dialog .game-trade-help,
+.game-trade-dialog .game-trade-validation { color: #fff !important; }
 .game-trade-dialog button { color: #000 !important; }
 .game-trade-help { margin: 0 0 16px; color: #000; font-size: 13px; line-height: 1.55; }
 .game-trade-section { margin: 14px 0; padding: 13px; border: 1px solid #e2e6ec; border-radius: 12px; }
@@ -2363,7 +2365,7 @@ body {
             <div class="basketball">
 
                 <img
-                    src="https://i.postimg.cc/QCtRQfNP/NBNB-logo-transparent.png
+                    src="https://i.postimg.cc/QCtRQfNP/NBNB-logo-transparent.png"
                     alt="NBNB Logo"
                 >
 
@@ -2464,7 +2466,7 @@ body {
 
         <div class="footer">
 
-            NBNB Basketball Record System (version 2.0 by Sins)_2026.12.21
+            NBNB Basketball Record System (version 2.0 by Sins)_2026.12.19
 
         </div>
 
@@ -3217,9 +3219,9 @@ body {
 <div id="gameTradeModal" class="game-save-modal" style="display:none;">
     <div class="game-save-dialog game-trade-dialog" role="dialog" aria-modal="true" aria-labelledby="gameTradeTitle">
         <h3 id="gameTradeTitle">경기 트레이드</h3>
-        <p class="game-trade-help">각 팀에서 보호할 선수 1명과 트레이드할 선수 2명을 선택하세요. 확인하면 다음 경기부터 팀별 선택 선수가 순환 교환됩니다.</p>
+        <p class="game-trade-help">각 팀에서 보호할 선수 1명과 트레이드할 선수 1명 또는 2명을 선택하세요. 모든 팀의 트레이드 인원수는 같아야 합니다. 확인하면 다음 경기부터 선택한 선수들이 팀 간 교환됩니다.</p>
         <div id="gameTradeTeamCards" class="game-trade-team-grid"></div>
-        <p id="gameTradeValidation" class="game-trade-validation">각 팀의 보호 선수와 트레이드 선수 2명을 선택해주세요.</p>
+        <p id="gameTradeValidation" class="game-trade-validation">각 팀의 보호 선수 1명과 트레이드 선수 1명 또는 2명을 선택해주세요. 모든 팀의 트레이드 인원수는 같아야 합니다.</p>
         <div class="game-save-dialog-actions">
             <button type="button" class="game-save-confirm" onclick="confirmGameTrade()">확인</button>
             <button type="button" class="game-save-cancel" onclick="closeGameTradeModal()">닫기</button>
@@ -5244,23 +5246,38 @@ function validateGameTradeSelection() {
     const message = document.getElementById("gameTradeValidation");
     if (!message) return false;
 
-    const allChosen = teams.length >= 2 && teams.every(function(team) {
+    const counts = [];
+    const everyTeamReady = teams.length >= 2 && teams.every(function(team) {
         const row = values[team.name];
-        return row && row.protect && row.players[0] && row.players[1];
+        if (!row || !row.protect) return false;
+        const count = (row.players || []).filter(Boolean).length;
+        counts.push(count);
+        return count >= 1 && count <= 2;
     });
+
     const selected = [];
     teams.forEach(function(team) {
         const row = values[team.name];
         if (!row) return;
         if (row.protect) selected.push("protect::" + team.name + "::" + row.protect);
-        row.players.forEach(function(entry) { if (entry) selected.push(JSON.stringify(entry)); });
+        (row.players || []).forEach(function(entry) {
+            if (entry) selected.push(JSON.stringify(entry));
+        });
     });
     const noDuplicates = new Set(selected).size === selected.length;
-    const valid = allChosen && noDuplicates;
+    const sameCount = counts.length === teams.length && counts.length > 0 &&
+        counts.every(function(count) { return count === counts[0]; });
+    const valid = everyTeamReady && sameCount && noDuplicates;
 
-    if (!allChosen) message.textContent = "각 팀에서 보호할 멤버 1명과 상대 팀에서 트레이드할 멤버 2명을 모두 선택해주세요.";
-    else if (!noDuplicates) message.textContent = "같은 선수를 여러 팀에서 중복 선택할 수 없습니다.";
-    else message.textContent = "선택 완료 · 확인하면 선택한 상대 팀 선수가 해당 팀으로 이동합니다.";
+    if (!everyTeamReady) {
+        message.textContent = "각 팀에서 보호할 멤버 1명과 트레이드할 멤버 1명 또는 2명을 선택해주세요.";
+    } else if (!sameCount) {
+        message.textContent = "모든 팀의 트레이드 인원수는 같아야 합니다. 각 팀 1명씩 또는 2명씩 선택해주세요.";
+    } else if (!noDuplicates) {
+        message.textContent = "같은 선수를 여러 팀에서 중복 선택할 수 없습니다.";
+    } else {
+        message.textContent = "선택 완료 · 모든 팀이 같은 인원수로 선택했습니다. 확인하면 다음 경기부터 선택한 선수가 이동합니다.";
+    }
     message.classList.toggle("valid", valid);
     return valid;
 }
@@ -5374,7 +5391,7 @@ function syncLatestTradeToTeamManagement(transfers, afterGameNumber) {
 
 function confirmGameTrade() {
     if (!validateGameTradeSelection()) {
-        alert("각 팀의 보호 멤버와 상대 팀에서 트레이드할 멤버 2명을 모두 선택해주세요.");
+        alert("각 팀의 보호 멤버 1명과 트레이드 멤버 1명 또는 2명을 선택하고, 모든 팀의 트레이드 인원수를 동일하게 맞춰주세요.");
         return;
     }
 
