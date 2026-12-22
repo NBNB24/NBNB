@@ -1756,12 +1756,53 @@ body {
 
 .game-history-dialog {
     width: min(680px, 100%);
+    height: min(82vh, 820px);
     max-height: 82vh;
-    overflow: auto;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
     background: #1c2028;
     border: 1px solid #3a414d;
     border-radius: 16px;
     padding: 24px;
+}
+
+/* 상단 제목/필터와 하단 닫기는 고정하고 날짜별 목록만 스크롤 */
+.game-history-title-row,
+.game-history-close {
+    flex-shrink: 0;
+}
+
+.game-history-title-row {
+    justify-content: space-between;
+}
+
+.game-history-filter-group {
+    flex: 0 0 auto;
+    margin-left: auto;
+}
+
+#gameHistoryList {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+    padding-right: 4px;
+}
+
+.readonly-game-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.readonly-game-heading-score {
+    flex-shrink: 0;
+    color: #f58220;
+    white-space: nowrap;
+    font-size: 16px;
 }
 
 .game-history-dialog h3 {
@@ -2390,7 +2431,7 @@ body {
 
         <div class="footer">
 
-            NBNB Basketball Record System (version 2.0 by Sins)_2026.12.19
+            NBNB Basketball Record System (version 2.0 by Sins)_2026.12.20
 
         </div>
 
@@ -3526,6 +3567,52 @@ function getMergedHistoryRows(record, game, quarterNumber, teamName) {
     return merged;
 }
 
+/* 저장된 경기 중 실제 기록 입력이 한 건이라도 있는 경기/쿼터만 표시합니다.
+   선수 이름은 경기 시작 시 자동으로 채워지므로, 숫자 통계값만 기록 여부로 판단합니다. */
+function hasSavedQuarterStats(record, game, quarterNumber) {
+    if (!record || !record.data || !game) return false;
+    return [game.team1 && game.team1.name, game.team2 && game.team2.name].some(function(teamName) {
+        if (!teamName) return false;
+        const key = getGameRecordKey(game.number, quarterNumber, teamName);
+        const rows = record.data.gameRecordData && record.data.gameRecordData[key];
+        if (!rows || typeof rows !== "object") return false;
+        return Object.keys(rows).some(function(rowIndex) {
+            const row = rows[rowIndex];
+            if (!row || typeof row !== "object") return false;
+            return ["freeThrow", "twoPoint", "threePoint", "rebound", "assist", "steal", "block", "foul"]
+                .some(function(field) { return Number(row[field]) > 0; });
+        });
+    });
+}
+
+function getRecordedQuarters(record, game) {
+    const quarterCount = Math.max(0, Number(game && game.quarter) || 0);
+    const quarters = [];
+    for (let q = 1; q <= quarterCount; q++) {
+        if (hasSavedQuarterStats(record, game, q)) quarters.push(q);
+    }
+    return quarters;
+}
+
+function getRecordedGames(record) {
+    const games = record && record.data && Array.isArray(record.data.games) ? record.data.games : [];
+    return games.filter(function(game) {
+        return game && game.team1 && game.team2 && getRecordedQuarters(record, game).length > 0;
+    });
+}
+
+function getRecordedGameScore(record, game, quarters) {
+    let leftTotal = 0;
+    let rightTotal = 0;
+    (quarters || getRecordedQuarters(record, game)).forEach(function(q) {
+        const left = getMergedHistoryRows(record, game, q, game.team1.name);
+        const right = getMergedHistoryRows(record, game, q, game.team2.name);
+        leftTotal += left.reduce(function(sum, row) { return sum + (Number(row.totalScore) || 0); }, 0);
+        rightTotal += right.reduce(function(sum, row) { return sum + (Number(row.totalScore) || 0); }, 0);
+    });
+    return { left: leftTotal, right: rightTotal };
+}
+
 async function showSavedGameRecord(recordId) {
     if (!(await requireRecordViewPermission("restrictGameHistory", "경기기록"))) return;
     const record = getSavedHistoryRecord(recordId);
@@ -3541,23 +3628,26 @@ async function showSavedGameRecord(recordId) {
     overlay.id = 'gameHistoryViewOverlay';
     overlay.className = 'game-history-view-overlay';
 
+    const games = getRecordedGames(record);
     let html = `<div class="game-history-view-dialog">
         <div class="game-history-view-title">
-            <div><h3>${escapeHtml(record.name)}</h3><div style="color:#9da3ae;font-size:12px;margin-top:4px;">${escapeHtml(record.savedAt)} · ${record.gameCount}경기</div></div>
+            <div><h3>${escapeHtml(record.name)}</h3><div style="color:#9da3ae;font-size:12px;margin-top:4px;">${escapeHtml(record.savedAt)} · ${games.length}경기</div></div>
             <button type="button" class="readonly-close-button" onclick="closeSavedGameRecord()">닫기</button>
         </div>`;
 
-    const games = Array.isArray(record.data.games) ? record.data.games : [];
+    if (!games.length) {
+        html += '<div class="game-history-empty">기록이 입력된 경기가 없습니다.</div>';
+    }
 
     games.forEach(function(game) {
-        if (!game || !game.team1 || !game.team2) return;
-
-        const quarterCount = Math.max(0, Number(game.quarter) || 0);
+        const recordedQuarters = getRecordedQuarters(record, game);
+        const quarterCount = recordedQuarters.length;
+        const finalScore = getRecordedGameScore(record, game, recordedQuarters);
 
         html += `<div class="readonly-game-block">
-            <div class="readonly-game-heading">${game.number}경기 · ${escapeHtml(game.team1.name)}팀 vs ${escapeHtml(game.team2.name)}팀 · ${quarterCount}쿼터</div>`;
+            <div class="readonly-game-heading"><span>${game.number}경기 · ${escapeHtml(game.team1.name)}팀 vs ${escapeHtml(game.team2.name)}팀 · ${quarterCount}쿼터</span><span class="readonly-game-heading-score">${finalScore.left} : ${finalScore.right}</span></div>`;
 
-        for (let q = 1; q <= quarterCount; q++) {
+        recordedQuarters.forEach(function(q) {
             const left = getMergedHistoryRows(record, game, q, game.team1.name);
             const right = getMergedHistoryRows(record, game, q, game.team2.name);
             const leftTotal = left.reduce(function(sum, r) { return sum + (Number(r.totalScore) || 0); }, 0);
@@ -3587,7 +3677,7 @@ async function showSavedGameRecord(recordId) {
             };
 
             html += `<div class="readonly-quarter-block"><div class="readonly-quarter-title"><div>[${escapeHtml(game.team1.name)}팀] ${leftTotal}점</div><div>${game.number}경기 ${q}쿼터 기록지</div><div>[${escapeHtml(game.team2.name)}팀] ${rightTotal}점</div></div><div class="readonly-team-grid">${table(game.team1.name, left)}${table(game.team2.name, right)}</div></div>`;
-        }
+        });
 
         html += `</div>`;
     });
@@ -3781,26 +3871,31 @@ function nbnbXlsxZip(files) {
 }
 
 function downloadSavedGameRecord(recordId) {
+    if (!window.nbnbAdminUser) {
+        alert("엑셀 다운로드는 운영진만 이용할 수 있습니다.");
+        return;
+    }
     const record = getSavedHistoryRecord(recordId);
     if (!record || !record.data) {
         alert("다운로드할 경기 기록을 찾을 수 없습니다. 경기 기록 목록을 새로고침한 뒤 다시 시도해 주세요.");
         return;
     }
 
-    if (!Array.isArray(record.data.games) || record.data.games.length === 0) {
-        alert("저장된 경기 데이터가 없습니다.");
+    const recordedGames = getRecordedGames(record);
+    if (!recordedGames.length) {
+        alert("기록이 입력된 경기가 없습니다.");
         return;
     }
 
     const workbookSheets = [];
     const usedSheetNames = Object.create(null);
 
-    (record.data.games || []).forEach(function(game, gameIndex) {
+    recordedGames.forEach(function(game, gameIndex) {
         const rows = [];
         rows.push([`${game.number}경기`, `${game.team1.name}팀 vs ${game.team2.name}팀`, `${game.quarter}쿼터`]);
         rows.push([]);
 
-        for (let q = 1; q <= game.quarter; q++) {
+        getRecordedQuarters(record, game).forEach(function(q) {
             rows.push([`${game.number}경기 ${q}쿼터 기록지`]);
             rows.push(["팀","성명","자유투","2점","2점득점","3점","3점득점","총득점","리바운드","어시스트","스틸","블록","파울"]);
 
@@ -3812,7 +3907,7 @@ function downloadSavedGameRecord(recordId) {
                 rows.push([]);
             });
             rows.push([]);
-        }
+        });
 
         rows.push([`${game.number}경기 전체 누적`]);
         rows.push(["팀","성명","자유투","2점","2점득점","3점","3점득점","총득점","리바운드","어시스트","스틸","블록","파울"]);
@@ -7343,6 +7438,12 @@ function renderGameHistoryList() {
     let histories = Array.isArray(window.nbnbSavedGameRecordsCache)
         ? window.nbnbSavedGameRecordsCache.slice() : [];
 
+    // 실제 숫자 기록이 없는 경기는 경기 수와 상세 화면에서 모두 제외합니다.
+    histories = histories.map(function(record) {
+        const recordedGames = getRecordedGames(record);
+        return Object.assign({}, record, { _recordedGames: recordedGames, _recordedGameCount: recordedGames.length });
+    }).filter(function(record) { return record._recordedGameCount > 0; });
+
     updateGameHistoryYearOptions();
 
     const selectedYear = getSelectedHistoryYear();
@@ -7374,9 +7475,9 @@ function renderGameHistoryList() {
                 <div class="game-history-item-date">${escapeHtml(record.savedAt)}</div>
             </div>
             <div class="game-history-item-actions">
-                <div style="color:#f58220;font-weight:bold;white-space:nowrap;">${record.gameCount}경기</div>
+                <div style="color:#f58220;font-weight:bold;white-space:nowrap;">${record._recordedGameCount}경기</div>
                 <button type="button" class="game-history-action-button game-history-view-button" title="보기" aria-label="보기" onclick="showSavedGameRecord(${Number(record.id)})">보기</button>
-                <button type="button" class="game-history-action-button" title="엑셀 다운로드" aria-label="엑셀 다운로드" onclick="downloadSavedGameRecord(${Number(record.id)})">⇩</button>
+                ${window.nbnbAdminUser ? `<button type="button" class="game-history-action-button" title="엑셀 다운로드" aria-label="엑셀 다운로드" onclick="downloadSavedGameRecord(${Number(record.id)})">⇩</button>` : ``}
             </div>
         </div>`;
     }).join("");
